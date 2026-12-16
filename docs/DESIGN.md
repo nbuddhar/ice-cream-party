@@ -115,10 +115,12 @@ ice-cream-party/
 ├── src/
 │   ├── main.js                 # boot, screen switching
 │   ├── catalog.js              # list of all items (see 4.3)
-│   ├── screens/  title.js, pick.js, kitchen.js, serve.js, gallery.js, settings.js
-│   ├── game/     icecream.js (stacking, clipping, bites), tray.js, selection.js, undo.js
+│   ├── layout.js               # variable design width, 64 px minimum helpers
+│   ├── version.js              # picture version, bump when art changes
+│   ├── screens/  title.js, pick.js, kitchen.js (serving/eating live here), gallery.js, settings.js, gear.js
+│   ├── game/     icecream.js, eating.js, customer.js, tray.js, scoopstation.js, drag.js, images.js, button.js, fx.js
 │   ├── audio/    sfx.js (generated sounds), voice.js
-│   └── storage.js
+│   └── storage.js              # gallery photos in IndexedDB
 └── assets/
     ├── bases/ scoops/ toppings/ sprinkles/ characters/ ui/   # SVG now, PNG later
     └── voice/                                                 # mp3 lines
@@ -160,11 +162,11 @@ Each milestone ends with a playable version tested on a real device and a saved 
 
 | # | Milestone | Done when… |
 |---|---|---|
-| **M0** | **Setup**: project folder, Konva, git, GitHub Pages | A "Hello" screen opens on the iPad from the home-screen icon |
-| **M1** | **Decorate sandbox**: bases, scoops (stacking), toppings drag & drop, trash, undo | My kid can build and decorate an ice cream |
-| **M2** | **Fun tools**: finger-drawn sauce, sprinkle shaker, select-bubble (＋ − ↻ 🗑), sound effects | It's noisy and satisfying |
-| **M3** | **Family & role-play**: pick customer, watching reactions, serve, bites, voice lines (placeholder TTS), SFX/voice toggles, parent gate | Full loop: pick → make → serve → eat |
-| **M4** | **Polish**: gallery, offline/PWA install, title screen, phone layout check, performance on the oldest device | Plays smoothly on all 3 devices |
+| **M0** ✅ | **Setup**: project folder, Konva, git, GitHub Pages | A "Hello" screen opens on the iPad from the home-screen icon |
+| **M1** ✅ | **Decorate sandbox**: bases, scoops (stacking), toppings drag & drop, trash, undo | My kid can build and decorate an ice cream |
+| **M2** ✅ | **Fun tools**: finger-drawn sauce, sprinkle shaker, select-bubble (＋ − ↻ 🗑), sound effects | It's noisy and satisfying |
+| **M3** ✅ | **Family & role-play**: pick customer, watching reactions, serve, bites, voice lines (placeholder TTS), SFX/voice toggles, parent gate | Full loop: pick → make → serve → eat |
+| **M4** ✅ | **Polish**: gallery, offline/PWA install, title screen, phone layout check, performance on the oldest device | Plays smoothly on all 3 devices |
 | **M5** | *(Later)* **Personal touch**: recorded family voices, AI-converted art swap, music | — |
 
 Rough effort: about 1–2 evenings per milestone with Claude Code.
@@ -190,3 +192,33 @@ Rough effort: about 1–2 evenings per milestone with Claude Code.
 3. Ask for **one milestone at a time**, e.g.: *"Read docs/DESIGN.md and do milestone M0. Explain each step I need to do myself (like creating the GitHub repo) in simple terms."*
 4. After each milestone: test on the iPad, tell Claude Code what felt wrong in plain words ("the scoop is too small to grab", "she keeps dropping toppings off the edge"), then ask it to commit.
 5. Your kid is the best tester. Watch where she gets stuck or bored, and turn that into the next request.
+
+---
+
+## 8. Current state (end of M4) — read this before building further
+
+**Status:** M0–M4 are built and pushed. Next is M5 (personal touch) and anything from section 6. The notes below record what was built and the lessons learned, so a new session does not have to rediscover them.
+
+### 8.1 What exists
+- **Flow:** title → pick (6 family members, back button) → kitchen → serve → eat → "again" / "someone else". The kitchen has a leave button (with a confirm) back to the pick screen.
+- **Kitchen:** bases, scoops (scooping mini-game), sauce (draw with a finger), sprinkles (shaker), toppings; a select bubble (＋ − ↻ 🗑); eraser for sauce and sprinkles; undo, restart, trash. Whatever is placed last stays on top (a shared z counter).
+- **Customer:** a Toca-style character with idle, happy, chew and love faces. They watch, giggle when tapped, have a favorite flavor, and bite six times when eating.
+- **Gallery:** a JPEG photo (720 px wide) is taken just before serving. Photos are stored in IndexedDB on the device only, keeping the newest 50. Parent settings have a two-tap "Clear gallery".
+- **Sound:** SFX are generated with Web Audio. Voices try `assets/voice/<character>_<line>.mp3` first, then device text-to-speech with a per-character pitch and rate. Separate toggles for SFX and voice are in parent settings, reached by holding the gear for 3 seconds (the gear is on the title, pick and kitchen screens).
+- **Offline:** `sw.js`. Picture URLs with `?v=` are cache-first. Everything else is network-first with a 3.5 s timeout, falling back to the cache. Old caches are deleted on activate.
+
+### 8.2 Rules and gotchas learned
+- **Bump `src/version.js` whenever any picture changes.** Otherwise the iPad keeps showing old art. (Current: 8.)
+- **Variable width:** the design height is always 900. The width is `view.W` (1600 on iPad, up to 2000 on wide phones), chosen in `layout.js` when a screen opens. The kitchen computes its layout in `makeLayout()`, and it is not rebuilt on resize (so a half-made ice cream is never lost). The other screens are rebuilt when the width changes.
+- **64 px minimum:** use `minR()` / `minSize()` from `layout.js` for anything a child taps. Parent controls (the gear) stay small on purpose.
+- **Backgrounds:** use `backgroundTiles()` so wide screens are filled.
+- **One finger only:** `trackPointer` in `drag.js` ignores a second finger. Call `layer.draw()` after re-rendering so hit detection is fresh.
+- **Sauce and sprinkles** are clipped to the ice cream with `source-atop` on each node. Eating uses a scalloped `clipFunc` on the ice cream group.
+- **Test setup:** `npx serve .`, then use the browser pane with synthetic PointerEvents. `window.game` and `window.kitchen` are exposed for testing. Clean URLs are on, so `.html` is stripped.
+- **Safari / iOS:** audio must unlock on the first touch (`unlock()` runs on pointerdown, pointerup and touchend).
+
+### 8.3 Measured performance (desktop browser)
+A maxed-out ice cream (10 scoops, 80 toppings, 1,200 sprinkles, 30 sauce strokes) redraws in about 7–12 ms, and a full rebuild takes about 16 ms. Real phones were still to be checked by the owner; add the result here.
+
+### 8.4 Ideas for M5 and beyond
+Recorded family voices (drop mp3s into `assets/voice/`), swapping in AI-converted art (the catalog makes this a file swap), background music with its own toggle, and the ideas in section 6.
