@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Ice Cream Party</title>
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#ffd6e7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ice Cream">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="assets/ui/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="assets/ui/icon-192.png">
+
+  <style>
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: #ffd6e7;
+      touch-action: none;
+      -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #game { position: fixed; inset: 0; }
+    /* Shown only when the device is held upright (portrait). */
+    #rotate {
+      display: none; position: fixed; inset: 0; z-index: 10;
+      background: #ffd6e7; align-items: center; justify-content: center;
+      flex-direction: column; gap: 24px;
+    }
+    #rotate .phone {
+      width: 70px; height: 120px; border: 8px solid #7a4a63; border-radius: 16px;
+      animation: turn 2s ease-in-out infinite;
+    }
+    @keyframes turn { 0%,20% { transform: rotate(0deg); } 60%,100% { transform: rotate(-90deg); } }
+    @media (orientation: portrait) {
+      #rotate { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="rotate"><div class="phone"></div></div>
+
+  <script src="lib/konva.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
