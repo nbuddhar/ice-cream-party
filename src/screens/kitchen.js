@@ -1,6 +1,7 @@
-// Main "make & decorate" screen: category tabs, item tray, the ice cream, scooping station,
-// finger-drawn sauce, sprinkle shaker, topping edit bubbles, trash, undo and start over.
-import { CATEGORIES, UI, TOOLS, byCategory } from '../catalog.js';
+// Main screen: make & decorate (tabs, tray, scooping station, finger-drawn sauce, sprinkle
+// shaker, topping edit bubbles, trash, undo, start over) and then serve and eat it.
+// The customer watches the whole time.
+import { CATEGORIES, UI, TOOLS, byCategory, byId } from '../catalog.js';
 import { getImage } from '../game/images.js';
 import { Tray } from '../game/tray.js';
 import { ScoopStation } from '../game/scoopstation.js';
@@ -8,6 +9,9 @@ import { UndoStack } from '../game/undo.js';
 import { trackPointer } from '../game/drag.js';
 import { wiggle, bounce, fallAway, suckInto, popIn, squash } from '../game/fx.js';
 import { play } from '../audio/sfx.js';
+import { say, stop as stopVoice } from '../audio/voice.js';
+import { Customer } from '../game/customer.js';
+import { Eating } from '../game/eating.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
   addLayer, addItem, moveItem, removeItem, scaleItem, rotateItem, landingPoint, randomSpot,
@@ -24,19 +28,33 @@ const L = {
   restart: { x: 110, y: 330, r: 56 },
   trash: { x: 1010, y: 790, r: 70 },
   drawPad: { x: 190, y: 80, width: 910, height: 800 }, // where touches draw sauce / shake sprinkles
+  bell: { x: 110, y: 500, r: 64 },
+  customer: { x: 350, bottom: 880, width: 400 },
+  serveX: 610,       // where the ice cream goes when it is handed over
+  serveReach: 230,   // dropping the ice cream this close to the customer serves it
 };
 const GHOST_LIFT = 50; // dragged items float a bit above the finger so the child can see them
 const TOOL_LIFT = 45;  // sauce / sprinkles come out a bit above the finger, so the finger doesn't hide them
 const TOOL_CATEGORIES = ['sauce', 'sprinkles'];
 
 export class Kitchen {
-  constructor(stage) {
+  // opts: { customer: id of the family member, onAgain(), onPeople() }
+  constructor(stage, opts = {}) {
     this.stage = stage;
+    this.opts = opts;
+    this.phase = 'make'; // 'make' -> 'serving' -> 'eating' -> 'done'
     this.bgLayer = new Konva.Layer({ listening: false });
     this.layer = new Konva.Layer();
     this.topLayer = new Konva.Layer();
     stage.add(this.bgLayer, this.layer, this.topLayer);
     this.bgLayer.add(new Konva.Image({ image: getImage(UI.background), width: 1600, height: 900 }));
+
+    // The customer stands behind the counter: the counter front is drawn over their shoulders.
+    this.customer = new Customer(this.layer, opts.customer || 'mom', L.customer);
+    this.layer.add(new Konva.Image({
+      image: getImage(UI.background), crop: { x: 0, y: 770, width: 1600, height: 130 },
+      x: 0, y: 770, width: 1600, height: 130, listening: false,
+    }));
 
     this.state = newCreation();
     this.undo = new UndoStack();
@@ -45,15 +63,17 @@ export class Kitchen {
 
     this.ice = new IceCreamView(this.layer, L.ice);
     this.ice.onBaseDown = (node, evt) => {
+      if (this.phase !== 'make') return;
       if (this.station && this.station.isOpen && this.station.mode === 'dip') this.dragPopsicle(evt);
-      else wiggle(this.ice.group);
+      else this.dragServe(evt);
     };
-    this.ice.onScoopDown = (uid, node, evt) => this.dragScoop(uid, node, evt);
-    this.ice.onItemDown = (uid, node, evt) => this.dragItem(uid, node, evt);
+    this.ice.onScoopDown = (uid, node, evt) => { if (this.phase === 'make') this.dragScoop(uid, node, evt); };
+    this.ice.onItemDown = (uid, node, evt) => { if (this.phase === 'make') this.dragItem(uid, node, evt); };
 
     this.trash = this.makeButton(L.trash, UI.trash, () => wiggle(this.trash));
     this.undoBtn = this.makeButton(L.undo, UI.undo, () => this.doUndo());
-    this.makeButton(L.restart, UI.restart, () => this.askRestart());
+    this.restartBtn = this.makeButton(L.restart, UI.restart, () => this.askRestart());
+    this.bell = this.makeButton(L.bell, UI.bell, () => this.serve());
 
     // Invisible pad over the ice cream that catches drawing touches while a tool is picked.
     this.drawPad = new Konva.Rect({ ...L.drawPad, fill: 'rgba(0,0,0,0)', visible: false });
@@ -74,7 +94,7 @@ export class Kitchen {
     this.bubbles = new Konva.Group();
     this.topLayer.add(this.bubbles);
     // Touching anywhere except the selected topping or its bubbles closes the bubbles.
-    stage.on('pointerdown', (e) => {
+    stage.on('pointerdown.kitchen', (e) => {
       if (!this.selected) return;
       if (e.target.findAncestor && e.target.findAncestor((n) => n === this.bubbles)) return;
       if (e.target.id && e.target.id() === this.selected) return;
@@ -93,6 +113,7 @@ export class Kitchen {
     this.undo.push(this.state);
     const uid = mutate(this.state);
     this.refresh(anim, uid);
+    if (this.phase === 'make') this.customer.watch(); // now and then: "Ooh!"
   }
 
   refresh(anim, uid) {
@@ -117,12 +138,14 @@ export class Kitchen {
   // ------------------------------------------------------------ tray
 
   trayTap(def) {
+    if (!def.eraser) say('narrator', def.voice);
     if (def.category === 'scoops') { this.openStation(def); return; }
     if (TOOL_CATEGORIES.includes(def.category)) { this.pickTool(def); return; }
     this.useItem(def);
   }
 
   trayDragStart(def, p) {
+    if (!def.eraser) say('narrator', def.voice);
     if (def.category === 'scoops') { this.openStation(def); return; }
     if (TOOL_CATEGORIES.includes(def.category)) { this.pickTool(def); this.toolStart(p); return; }
     this.ghostStart(def, p);
@@ -216,6 +239,154 @@ export class Kitchen {
         }).play();
       },
     });
+  }
+
+  // ------------------------------------------------------------ serve & eat
+
+  // Everything that is only for making (hidden while the customer eats)
+  uiNodes() {
+    return [this.trash, this.undoBtn, this.restartBtn, this.bell, this.tray.group, ...this.tabs.map((x) => x.g)];
+  }
+
+  // The customer's favourite flavour is on the ice cream?
+  hasFavorite() {
+    const fav = this.customer.def.favorite, s = this.state;
+    return s.scoops.some((sc) => sc.id === fav) || s.popsicle.layers.includes(fav);
+  }
+
+  // Drag the ice cream itself towards the customer to serve it (a tap just wiggles it).
+  dragServe(evt) {
+    const g = this.ice.group;
+    let off = null;
+    trackPointer(this.stage, evt, {
+      onMove: (p, start, moved) => {
+        if (!moved) return;
+        if (!off) { off = { x: g.x() - start.x, y: g.y() - start.y }; g.moveToTop(); this.deselect(); }
+        g.position({ x: p.x + off.x, y: p.y + off.y });
+      },
+      onEnd: (p, start, moved, cancelled) => {
+        if (!moved) { wiggle(g); return; }
+        const m = this.customer.mouth();
+        if (!cancelled && Math.hypot(p.x - m.x, p.y - m.y) < L.serveReach) this.serve();
+        else this.ice.goHome(this.state);
+      },
+    });
+  }
+
+  serve() {
+    if (this.phase !== 'make') return;
+    if (isEmpty(this.state)) { wiggle(this.bell); return; }
+    this.phase = 'serving';
+    this.closeStation();
+    this.deselect();
+    this.setDrawMode(false);
+    if (this.toolGhost || this.stroke) this.toolEnd(true);
+    for (const n of this.uiNodes()) { n.listening(false); new Konva.Tween({ node: n, duration: 0.3, opacity: 0 }).play(); }
+    play('bell');
+    const target = this.ice.fitTarget();
+    new Konva.Tween({
+      node: this.ice.group, duration: 0.7, x: L.serveX, y: target.y, easing: Konva.Easings.EaseInOut,
+      onFinish: () => {
+        const fav = this.hasFavorite();
+        this.customer.receive(fav);
+        if (fav) { this.hearts(this.customer.mouth().x, this.customer.mouth().y - 120); play('sparkle'); }
+        setTimeout(() => this.startEating(), 2000);
+      },
+    }).play();
+  }
+
+  startEating() {
+    if (this.phase !== 'serving') return;
+    this.phase = 'eating';
+    this.eating = new Eating(this.ice, this.state);
+    // a big invisible pad over the ice cream: every tap on it is one bite
+    const b = this.eating;
+    const a = this.ice.toDesign({ x: b.left + 60, y: b.top }), z = this.ice.toDesign({ x: b.right - 60, y: b.bottom });
+    this.biteBusy = false;
+    this.bitePad = new Konva.Rect({
+      x: a.x - 30, y: a.y - 30, width: z.x - a.x + 60, height: z.y - a.y + 60, fill: 'rgba(0,0,0,0)',
+    });
+    this.bitePad.on('pointerdown', () => this.takeBite());
+    this.layer.add(this.bitePad);
+    this.nudge = setInterval(() => bounce(this.ice.group, 1.06), 3200); // "tap me" until the first bite
+    bounce(this.ice.group, 1.06);
+    this.layer.draw();
+  }
+
+  takeBite() {
+    if (this.phase !== 'eating' || this.biteBusy || this.eating.done) return;
+    this.biteBusy = true;
+    setTimeout(() => { this.biteBusy = false; }, 380);
+    clearInterval(this.nudge);
+    this.eating.next();
+    play('crunch');
+    squash(this.ice.group);
+    this.crumbs(this.eating.biteSpot());
+    this.customer.chew(this.eating.count % 2 === 1 && !this.eating.done);
+    this.layer.draw();
+    if (this.eating.done) setTimeout(() => this.finishEating(), 800);
+  }
+
+  crumbs(at) {
+    const colors = ['#f2c98a', '#e9a65c', '#fff0c2', ...this.state.scoops.map((s) => byId(s.id).color)];
+    for (let i = 0; i < 9; i++) {
+      const c = new Konva.Circle({
+        x: at.x + (Math.random() - 0.5) * 120, y: at.y + (Math.random() - 0.5) * 30,
+        radius: 5 + Math.random() * 6, fill: colors[Math.floor(Math.random() * colors.length)], listening: false,
+      });
+      this.topLayer.add(c);
+      new Konva.Tween({
+        node: c, duration: 0.5 + Math.random() * 0.3, y: c.y() + 90 + Math.random() * 120, x: c.x() + (Math.random() - 0.5) * 70,
+        opacity: 0, easing: Konva.Easings.EaseIn, onFinish: () => c.destroy(),
+      }).play();
+    }
+    this.topLayer.batchDraw();
+    const tick = setInterval(() => this.topLayer.batchDraw(), 60);
+    setTimeout(() => clearInterval(tick), 1000);
+  }
+
+  hearts(x, y) {
+    for (let i = 0; i < 7; i++) {
+      const h = new Konva.Path({
+        data: 'M0 14 C-26 -8 -12 -28 0 -14 C12 -28 26 -8 0 14 Z', fill: i % 2 ? '#ff4f7b' : '#ff8fb8',
+        x: x + (Math.random() - 0.5) * 160, y, scaleX: 0.5 + Math.random() * 0.7, scaleY: 0.5 + Math.random() * 0.7, listening: false,
+      });
+      h.scale({ x: h.scaleX(), y: h.scaleX() });
+      this.topLayer.add(h);
+      new Konva.Tween({
+        node: h, duration: 1.4 + Math.random() * 0.6, y: y - 200 - Math.random() * 120, opacity: 0, easing: Konva.Easings.EaseOut,
+        onFinish: () => h.destroy(),
+      }).play();
+    }
+    const tick = setInterval(() => this.topLayer.batchDraw(), 60);
+    setTimeout(() => clearInterval(tick), 2200);
+  }
+
+  finishEating() {
+    if (this.phase !== 'eating') return;
+    this.phase = 'done';
+    this.bitePad.destroy();
+    this.customer.thank();
+    this.hearts(this.customer.mouth().x, this.customer.mouth().y - 120);
+    play('sparkle');
+    setTimeout(() => {
+      if (this.phase !== 'done') return;
+      const again = this.makeButton({ x: 830, y: 430, r: 90 }, UI.again, () => this.opts.onAgain && this.opts.onAgain());
+      const people = this.makeButton({ x: 1060, y: 430, r: 90 }, UI.people, () => this.opts.onPeople && this.opts.onPeople());
+      popIn(again); popIn(people);
+      this.layer.draw();
+    }, 1400);
+  }
+
+  destroy() {
+    this.phase = 'gone';
+    clearInterval(this.nudge);
+    stopVoice();
+    this.stage.off('.kitchen');
+    this.customer.destroy();
+    this.bgLayer.destroy();
+    this.layer.destroy();
+    this.topLayer.destroy();
   }
 
   // ------------------------------------------------------------ sauce & sprinkles (draw mode)
@@ -576,7 +747,7 @@ export class Kitchen {
         if (ok) bounce(g);
       });
       this.layer.add(g);
-      return { id: cat.id, bg };
+      return { id: cat.id, bg, g };
     });
   }
 

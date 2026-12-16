@@ -3,7 +3,7 @@
 //
 // Fields:
 //   id        unique name (also used for voice clips: assets/voice/<voice>.mp3)
-//   category  'bases' | 'scoops' | 'toppings'  (sauce and sprinkles arrive in M2)
+//   category  'bases' | 'scoops' | 'sauce' | 'sprinkles' | 'toppings'
 //   image     path to the picture
 //   size      width in design pixels (1600x900 space) when placed on the ice cream
 //   voice     voice line id (narrator says the item name)
@@ -43,7 +43,25 @@ export const UI = {
   plus: 'assets/ui/plus.svg',
   minus: 'assets/ui/minus.svg',
   rotate: 'assets/ui/rotate.svg',
+  bell: 'assets/ui/bell.svg',
+  again: 'assets/ui/again.svg',
+  people: 'assets/ui/people.svg',
+  gear: 'assets/ui/gear.svg',
 };
+
+// The family. favorite = scoop flavour that makes them extra happy.
+// pitch / rate shape the placeholder text-to-speech voice (real recordings replace it later).
+export const CHARACTERS = [
+  { id: 'mom',     favorite: 'strawberry', pitch: 1.35, rate: 1.0 },
+  { id: 'dad',     favorite: 'chocolate',  pitch: 0.6,  rate: 0.95 },
+  { id: 'brother', favorite: 'mango',      pitch: 1.1,  rate: 1.15 },
+  { id: 'sister',  favorite: 'blueberry',  pitch: 1.7,  rate: 1.1 },
+  { id: 'grandma', favorite: 'vanilla',    pitch: 1.15, rate: 0.82 },
+  { id: 'grandpa', favorite: 'mint',       pitch: 0.45, rate: 0.82 },
+];
+export const EXPRESSIONS = ['idle', 'happy', 'chew', 'love'];
+export const characterImage = (id, expr = 'idle') => `assets/characters/${id}-${expr}.svg`;
+export const characterById = (id) => CHARACTERS.find((c) => c.id === id);
 
 // Tools for the scooping mini-game. Fractions are of the picture's width/height.
 export const TOOLS = {

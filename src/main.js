@@ -1,8 +1,9 @@
 // Boot: create the stage, scale the 1600x900 design to fit the screen,
-// load all pictures, then open the kitchen screen.
-import { CATALOG, CATEGORIES, UI, TOOLS } from './catalog.js';
+// load all pictures, then show the "who is it for?" screen. Flow: pick -> kitchen -> (serve, eat) -> pick.
+import { CATALOG, CATEGORIES, UI, TOOLS, CHARACTERS, EXPRESSIONS, characterImage } from './catalog.js';
 import { preload } from './game/images.js';
 import { Kitchen } from './screens/kitchen.js';
+import { PickScreen } from './screens/pick.js';
 import { unlock } from './audio/sfx.js';
 
 // Sound may only start after a touch. iOS is happiest unlocking on touchend/pointerup,
@@ -32,8 +33,27 @@ const pictures = [
   ...CATEGORIES.map((c) => c.icon),
   ...Object.values(UI),
   TOOLS.tub.image, TOOLS.tub.cream, TOOLS.scooper.image,
+  ...CHARACTERS.flatMap((c) => EXPRESSIONS.map((e) => characterImage(c.id, e))),
 ];
 
+let screen = null;
+
+function showPick() {
+  if (screen) screen.destroy();
+  screen = new PickScreen(stage, { onPick: startKitchen });
+}
+
+function startKitchen(customerId) {
+  if (screen) screen.destroy();
+  screen = window.kitchen = new Kitchen(stage, {
+    customer: customerId,
+    onAgain: () => startKitchen(customerId), // same person, a new ice cream
+    onPeople: showPick,                      // someone else
+  });
+}
+
+window.game = { showPick, startKitchen }; // handy for testing
+
 preload(pictures)
-  .then(() => { window.kitchen = new Kitchen(stage); })
+  .then(showPick)
   .catch((err) => console.error(err));

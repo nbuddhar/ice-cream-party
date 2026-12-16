@@ -298,6 +298,13 @@ export function bounds(s) {
   return { top, bottom, left, right };
 }
 
+// The line (local y) down to which the ice cream can be eaten: the rim of a cone or cup,
+// or the bottom of the popsicle's body. Below it the cone / cup / stick stays.
+export function eatBottom(s) {
+  const bb = baseBox(s);
+  return bb.def.bodyBottom ? bb.y + bb.def.bodyBottom * bb.size : 28; // a bit below the rim: scoops hang over it
+}
+
 // ---------------------------------------------------------------- drawing
 
 // A sauce stroke: a thick rounded line with a lighter shiny streak along it.
