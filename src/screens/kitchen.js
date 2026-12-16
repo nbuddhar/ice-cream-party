@@ -1,0 +1,294 @@
+// Main "make & decorate" screen (M1): category tabs, item tray, the ice cream,
+// trash, undo and start over. Customer, sauce, sprinkles and sounds come later.
+import { CATEGORIES, UI, byCategory } from '../catalog.js';
+import { getImage } from '../game/images.js';
+import { Tray } from '../game/tray.js';
+import { UndoStack } from '../game/undo.js';
+import { trackPointer } from '../game/drag.js';
+import { wiggle, bounce, fallAway, suckInto, popIn } from '../game/fx.js';
+import {
+  IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, removeTopScoop, tintPopsicle,
+  addItem, moveItem, removeItem, landingPoint, randomSpot, MAX_SCOOPS, MAX_ITEMS,
+} from '../game/icecream.js';
+
+// Layout in design space (1600 x 900)
+const L = {
+  ice: { x: 640, bottom: 800, maxH: 700 },
+  tray: { x: 1120, y: 40, width: 336, height: 820, cols: 2, cell: 146, pad: 14 },
+  tabs: { x: 1530, ys: [300, 450, 600], size: 116 },
+  undo: { x: 110, y: 160, r: 68 },
+  restart: { x: 110, y: 330, r: 56 },
+  trash: { x: 1010, y: 790, r: 70 },
+};
+const GHOST_LIFT = 50; // dragged items float a bit above the finger so the child can see them
+
+export class Kitchen {
+  constructor(stage) {
+    this.stage = stage;
+    this.bgLayer = new Konva.Layer({ listening: false });
+    this.layer = new Konva.Layer();
+    this.topLayer = new Konva.Layer();
+    stage.add(this.bgLayer, this.layer, this.topLayer);
+    this.bgLayer.add(new Konva.Image({ image: getImage(UI.background), width: 1600, height: 900 }));
+
+    this.state = newCreation();
+    this.undo = new UndoStack();
+
+    this.ice = new IceCreamView(this.layer, L.ice);
+    this.ice.onBaseDown = (node) => wiggle(this.ice.group);
+    this.ice.onScoopDown = (i, node, evt) => this.dragScoop(i, node, evt);
+    this.ice.onItemDown = (uid, node, evt) => this.dragItem(uid, node, evt);
+
+    this.trash = this.makeButton(L.trash, UI.trash, () => wiggle(this.trash));
+    this.undoBtn = this.makeButton(L.undo, UI.undo, () => this.doUndo());
+    this.makeButton(L.restart, UI.restart, () => this.askRestart());
+
+    this.tray = new Tray(this.layer, L.tray, {
+      onTap: (def) => this.useItem(def),
+      onDragStart: (def, p) => this.ghostStart(def, p),
+      onDragMove: (p) => this.ghostMove(p),
+      onDragEnd: (p, cancelled) => this.ghostEnd(p, cancelled),
+    });
+    this.makeTabs();
+    this.selectCategory('scoops');
+    this.refresh();
+  }
+
+  // ------------------------------------------------------------ state changes
+
+  commit(mutate, anim) {
+    this.undo.push(this.state);
+    mutate(this.state);
+    this.refresh(anim);
+  }
+
+  refresh(anim) {
+    this.ice.render(this.state, anim);
+    this.undoBtn.opacity(this.undo.canUndo ? 1 : 0.45);
+    if (this.category === 'bases') this.tray.show(byCategory('bases'), this.state.base);
+  }
+
+  doUndo() {
+    const prev = this.undo.pop();
+    if (!prev) { wiggle(this.undoBtn); return; }
+    this.state = prev;
+    this.refresh();
+  }
+
+  // Tap on a tray item (or a successful drop of one).
+  useItem(def, spot) {
+    if (def.category === 'bases') {
+      if (def.id === this.state.base) { wiggle(this.ice.group); return true; }
+      this.commit((s) => setBase(s, def.id), 'base');
+      return true;
+    }
+    if (def.category === 'scoops') {
+      if (!holdsScoops(this.state)) { this.commit((s) => tintPopsicle(s, def.id), 'base'); return true; }
+      if (this.state.flavorStack.length >= MAX_SCOOPS) { wiggle(this.ice.group); return false; }
+      const dx = spot ? spot.x : Math.random() * 24 - 12;
+      this.commit((s) => addScoop(s, def.id, dx), 'scoop');
+      return true;
+    }
+    if (this.state.items.length >= MAX_ITEMS) { wiggle(this.ice.group); return false; }
+    const p = spot || randomSpot(this.state);
+    this.commit((s) => addItem(s, def.id, p.x, p.y), 'item');
+    return true;
+  }
+
+  // ------------------------------------------------------------ dragging from the tray
+
+  ghostStart(def, p) {
+    const img = getImage(def.image);
+    const k = this.ice.scale();
+    const w = def.category === 'toppings' ? def.size * k : def.category === 'scoops' ? def.size * k * 0.9 : 220;
+    const h = (w * img.height) / img.width;
+    this.ghostDef = def;
+    this.ghost = new Konva.Image({
+      image: img, width: w, height: h, offsetX: w / 2, offsetY: h / 2, x: p.x, y: p.y - GHOST_LIFT,
+      listening: false, shadowColor: '#5a2a40', shadowOpacity: 0.2, shadowBlur: 14, shadowOffsetY: 12,
+    });
+    this.topLayer.add(this.ghost);
+    popIn(this.ghost);
+  }
+
+  ghostMove(p) {
+    if (this.ghost) this.ghost.position({ x: p.x, y: p.y - GHOST_LIFT });
+  }
+
+  ghostEnd(p, cancelled) {
+    const g = this.ghost, def = this.ghostDef;
+    this.ghost = null;
+    if (!g) return;
+    const dp = g.position();
+    let ok = false;
+    if (!cancelled) {
+      if (def.category === 'toppings') {
+        const spot = landingPoint(this.state, this.ice.toLocal(dp));
+        ok = !!spot && this.useItem(def, spot);
+      } else if (this.ice.isNear(this.state, dp, def.category === 'scoops' ? 160 : 120)) {
+        ok = this.useItem(def, def.category === 'scoops' ? this.ice.toLocal(dp) : null);
+      }
+    }
+    if (ok) g.destroy();
+    else fallAway(g);
+  }
+
+  // ------------------------------------------------------------ dragging placed things
+
+  // Lift a node out of the ice cream onto the top layer (so it survives a re-render).
+  detach(node) {
+    const k = this.ice.scale();
+    const dp = this.ice.toDesign(node.position());
+    node.moveTo(this.topLayer);
+    node.setAttrs({ x: dp.x, y: dp.y, scaleX: node.scaleX() * k, scaleY: node.scaleY() * k });
+    return node;
+  }
+
+  dragItem(uid, node, evt) {
+    let grab = null;
+    trackPointer(this.stage, evt, {
+      onMove: (p, start, moved) => {
+        if (!moved) return;
+        if (!grab) {
+          node.moveToTop();
+          const l = this.ice.toLocal(start);
+          grab = { dx: node.x() - l.x, dy: node.y() - l.y };
+        }
+        const l = this.ice.toLocal(p);
+        node.position({ x: l.x + grab.dx, y: l.y + grab.dy });
+        this.setTrashHot(this.overTrash(p));
+      },
+      onEnd: (p, start, moved, cancelled) => {
+        this.setTrashHot(false);
+        if (!moved) { wiggle(node); return; }
+        if (cancelled) { this.refresh(); return; }
+        if (this.overTrash(p)) {
+          suckInto(this.detach(node), L.trash.x, L.trash.y);
+          this.commit((s) => removeItem(s, uid));
+          bounce(this.trash);
+          return;
+        }
+        const spot = landingPoint(this.state, node.position());
+        if (spot) {
+          this.commit((s) => moveItem(s, uid, spot.x, spot.y));
+        } else {
+          fallAway(this.detach(node));
+          this.commit((s) => removeItem(s, uid));
+        }
+      },
+    });
+  }
+
+  dragScoop(index, node, evt) {
+    if (index !== this.state.flavorStack.length - 1) { wiggle(node); return; } // only the top scoop comes off
+    const home = node.position();
+    let grab = null;
+    trackPointer(this.stage, evt, {
+      onMove: (p, start, moved) => {
+        if (!moved) return;
+        if (!grab) {
+          node.moveToTop();
+          const l = this.ice.toLocal(start);
+          grab = { dx: node.x() - l.x, dy: node.y() - l.y };
+        }
+        const l = this.ice.toLocal(p);
+        node.position({ x: l.x + grab.dx, y: l.y + grab.dy });
+        this.setTrashHot(this.overTrash(p));
+      },
+      onEnd: (p, start, moved, cancelled) => {
+        this.setTrashHot(false);
+        if (!moved) { wiggle(node); return; }
+        if (!cancelled && this.overTrash(p)) {
+          // scoop images are positioned by their top-left corner; aim the centre at the trash
+          const half = node.width() / 2;
+          node.setAttrs({ offsetX: half, offsetY: half, x: node.x() + half, y: node.y() + half });
+          suckInto(this.detach(node), L.trash.x, L.trash.y);
+          this.commit((s) => removeTopScoop(s));
+          bounce(this.trash);
+          return;
+        }
+        new Konva.Tween({ node, duration: 0.3, x: home.x, y: home.y, easing: Konva.Easings.BackEaseOut }).play();
+      },
+    });
+  }
+
+  overTrash(p) {
+    return Math.hypot(p.x - L.trash.x, p.y - L.trash.y) < L.trash.r + 45;
+  }
+
+  setTrashHot(hot) {
+    if (this.trashHot === hot) return;
+    this.trashHot = hot;
+    new Konva.Tween({ node: this.trash, duration: 0.15, scaleX: hot ? 1.3 : 1, scaleY: hot ? 1.3 : 1 }).play();
+  }
+
+  // ------------------------------------------------------------ buttons, tabs, start over
+
+  makeButton({ x, y, r }, icon, onTap, layer = this.layer) {
+    const g = new Konva.Group({ x, y });
+    g.add(new Konva.Circle({
+      radius: r, fill: '#ffffff', shadowColor: '#a0406a', shadowOpacity: 0.18, shadowBlur: 16, shadowOffsetY: 6,
+    }));
+    const s = r * 1.25;
+    g.add(new Konva.Image({ image: getImage(icon), x: -s / 2, y: -s / 2, width: s, height: s }));
+    g.on('pointerdown', (e) => {
+      const ok = trackPointer(this.stage, e.evt, {
+        onEnd: (p, start, moved, cancelled) => {
+          if (!cancelled && Math.hypot(p.x - x, p.y - y) < r * 1.4 && onTap) onTap();
+        },
+      });
+      if (ok) bounce(g);
+    });
+    layer.add(g);
+    return g;
+  }
+
+  makeTabs() {
+    const { x, ys, size } = L.tabs;
+    this.tabs = CATEGORIES.map((cat, i) => {
+      const g = new Konva.Group({ x, y: ys[i] });
+      const bg = new Konva.Rect({
+        x: -size / 2, y: -size / 2, width: size, height: size, cornerRadius: 36,
+        shadowColor: '#a0406a', shadowBlur: 12, shadowOffsetY: 5,
+      });
+      const s = size * 0.72;
+      g.add(bg, new Konva.Image({ image: getImage(cat.icon), x: -s / 2, y: -s / 2, width: s, height: s }));
+      g.on('pointerdown', (e) => {
+        const ok = trackPointer(this.stage, e.evt, {
+          onEnd: (p, start, moved, cancelled) => { if (!cancelled) this.selectCategory(cat.id); },
+        });
+        if (ok) bounce(g);
+      });
+      this.layer.add(g);
+      return { id: cat.id, bg };
+    });
+  }
+
+  selectCategory(id) {
+    this.category = id;
+    for (const t of this.tabs) {
+      const on = t.id === id;
+      t.bg.setAttrs({ fill: on ? '#ffffff' : 'rgba(255,255,255,0.5)', shadowOpacity: on ? 0.25 : 0 });
+    }
+    this.tray.show(byCategory(id), id === 'bases' ? this.state.base : null);
+  }
+
+  askRestart() {
+    if (isEmpty(this.state)) { wiggle(this.ice.group); return; }
+    const overlay = new Konva.Group();
+    const close = () => { overlay.destroy(); this.topLayer.draw(); };
+    const dim = new Konva.Rect({ width: 1600, height: 900, fill: 'rgba(90,40,70,0.45)' });
+    dim.on('pointerdown', close); // tapping outside = "no"
+    const s = 200;
+    const icon = new Konva.Image({ image: getImage(UI.restart), x: 800 - s / 2, y: 330 - s / 2, width: s, height: s, listening: false });
+    overlay.add(dim, icon);
+    this.topLayer.add(overlay);
+    this.makeButton({ x: 620, y: 610, r: 110 }, UI.yes, () => {
+      close();
+      this.commit((s2) => Object.assign(s2, newCreation()), 'base');
+    }, overlay);
+    this.makeButton({ x: 980, y: 610, r: 110 }, UI.no, close, overlay);
+    popIn(icon);
+    this.topLayer.draw();
+  }
+}

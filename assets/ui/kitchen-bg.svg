@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+<defs>
+<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe6f1"/><stop offset="1" stop-color="#ffd3e6"/></linearGradient>
+<linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9f1df"/><stop offset="1" stop-color="#8fe0c6"/></linearGradient>
+<linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd6bb"/><stop offset="1" stop-color="#5fc3a5"/></linearGradient>
+<pattern id="stripes" width="120" height="900" patternUnits="userSpaceOnUse"><rect width="60" height="900" fill="#fff" opacity=".28"/></pattern>
+</defs>
+<rect width="1600" height="900" fill="url(#wall)"/>
+<rect width="1600" height="900" fill="url(#stripes)"/>
+<g>
+<rect x="0" y="0" width="1600" height="70" fill="#ff8fb8"/>
+<g fill="#fff"><rect x="0" y="0" width="80" height="70"/><rect x="160" y="0" width="80" height="70"/><rect x="320" y="0" width="80" height="70"/><rect x="480" y="0" width="80" height="70"/><rect x="640" y="0" width="80" height="70"/><rect x="800" y="0" width="80" height="70"/><rect x="960" y="0" width="80" height="70"/><rect x="1120" y="0" width="80" height="70"/><rect x="1280" y="0" width="80" height="70"/><rect x="1440" y="0" width="80" height="70"/></g>
+<g fill="#ff8fb8"><circle cx="120" cy="70" r="40"/><circle cx="280" cy="70" r="40"/><circle cx="440" cy="70" r="40"/><circle cx="600" cy="70" r="40"/><circle cx="760" cy="70" r="40"/><circle cx="920" cy="70" r="40"/><circle cx="1080" cy="70" r="40"/><circle cx="1240" cy="70" r="40"/><circle cx="1400" cy="70" r="40"/><circle cx="1560" cy="70" r="40"/></g>
+<g fill="#fff"><circle cx="40" cy="70" r="40"/><circle cx="200" cy="70" r="40"/><circle cx="360" cy="70" r="40"/><circle cx="520" cy="70" r="40"/><circle cx="680" cy="70" r="40"/><circle cx="840" cy="70" r="40"/><circle cx="1000" cy="70" r="40"/><circle cx="1160" cy="70" r="40"/><circle cx="1320" cy="70" r="40"/><circle cx="1480" cy="70" r="40"/></g>
+</g>
+<rect x="0" y="770" width="1600" height="40" fill="url(#top)"/>
+<rect x="0" y="770" width="1600" height="10" fill="#d6fbef"/>
+<rect x="0" y="810" width="1600" height="90" fill="url(#front)"/>
+<g fill="#fff" opacity=".25"><circle cx="100" cy="855" r="14"/><circle cx="300" cy="855" r="14"/><circle cx="500" cy="855" r="14"/><circle cx="700" cy="855" r="14"/><circle cx="900" cy="855" r="14"/><circle cx="1100" cy="855" r="14"/><circle cx="1300" cy="855" r="14"/><circle cx="1500" cy="855" r="14"/></g>
+</svg>
