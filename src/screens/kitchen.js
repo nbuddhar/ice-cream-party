@@ -11,6 +11,7 @@ import { wiggle, bounce, fallAway, suckInto, popIn, squash } from '../game/fx.js
 import { play } from '../audio/sfx.js';
 import { say, stop as stopVoice } from '../audio/voice.js';
 import { Customer } from '../game/customer.js';
+import { addGear } from './gear.js';
 import { Eating } from '../game/eating.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
@@ -29,6 +30,8 @@ const L = {
   trash: { x: 1010, y: 790, r: 70 },
   drawPad: { x: 190, y: 80, width: 910, height: 800 }, // where touches draw sauce / shake sprinkles
   bell: { x: 110, y: 500, r: 64 },
+  leave: { x: 110, y: 670, r: 56 },     // back to "who is it for?"
+  gear: { x: 70, y: 838, r: 44 },       // parent settings (hold 3 seconds)
   customer: { x: 360, bottom: 900, width: 480 }, // 20% bigger than before (was 400)
   serveX: 660,       // where the ice cream goes when it is handed over
   serveReach: 230,   // dropping the ice cream this close to the customer serves it
@@ -74,6 +77,8 @@ export class Kitchen {
     this.undoBtn = this.makeButton(L.undo, UI.undo, () => this.doUndo());
     this.restartBtn = this.makeButton(L.restart, UI.restart, () => this.askRestart());
     this.bell = this.makeButton(L.bell, UI.bell, () => this.serve());
+    this.leaveBtn = this.makeButton(L.leave, UI.people, () => this.askLeave());
+    this.gear = addGear(stage, this.layer, L.gear, this.topLayer);
 
     // Invisible pad over the ice cream that catches drawing touches while a tool is picked.
     this.drawPad = new Konva.Rect({ ...L.drawPad, fill: 'rgba(0,0,0,0)', visible: false });
@@ -245,7 +250,7 @@ export class Kitchen {
 
   // Everything that is only for making (hidden while the customer eats)
   uiNodes() {
-    return [this.trash, this.undoBtn, this.restartBtn, this.bell, this.tray.group, ...this.tabs.map((x) => x.g)];
+    return [this.trash, this.undoBtn, this.restartBtn, this.bell, this.leaveBtn, this.gear, this.tray.group, ...this.tabs.map((x) => x.g)];
   }
 
   // The customer's favourite flavour is on the ice cream?
@@ -771,20 +776,32 @@ export class Kitchen {
 
   askRestart() {
     if (isEmpty(this.state)) { wiggle(this.ice.group); return; }
+    this.askConfirm(UI.restart, () => {
+      play('whoosh');
+      this.commit((s2) => Object.assign(s2, newCreation()), 'base');
+    });
+  }
+
+  // The little "someone else?" button: leave at once if nothing is made, otherwise ask first.
+  askLeave() {
+    if (this.phase !== 'make') return;
+    const leave = () => this.opts.onPeople && this.opts.onPeople();
+    if (isEmpty(this.state)) { leave(); return; }
+    this.askConfirm(UI.people, leave);
+  }
+
+  // Big picture with a green tick and a red cross. Tapping outside counts as "no".
+  askConfirm(iconPath, onYes) {
     this.deselect();
     const overlay = new Konva.Group();
     const close = () => { overlay.destroy(); this.topLayer.draw(); };
     const dim = new Konva.Rect({ width: 1600, height: 900, fill: 'rgba(90,40,70,0.45)' });
-    dim.on('pointerdown', close); // tapping outside = "no"
+    dim.on('pointerdown', close);
     const s = 200;
-    const icon = new Konva.Image({ image: getImage(UI.restart), x: 800 - s / 2, y: 330 - s / 2, width: s, height: s, listening: false });
+    const icon = new Konva.Image({ image: getImage(iconPath), x: 800 - s / 2, y: 330 - s / 2, width: s, height: s, listening: false });
     overlay.add(dim, icon);
     this.topLayer.add(overlay);
-    this.makeButton({ x: 620, y: 610, r: 110 }, UI.yes, () => {
-      close();
-      play('whoosh');
-      this.commit((s2) => Object.assign(s2, newCreation()), 'base');
-    }, overlay);
+    this.makeButton({ x: 620, y: 610, r: 110 }, UI.yes, () => { close(); onYes(); }, overlay);
     this.makeButton({ x: 980, y: 610, r: 110 }, UI.no, close, overlay);
     popIn(icon);
     this.topLayer.draw();

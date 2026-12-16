@@ -1,6 +1,8 @@
 // Loads every picture once before the game starts, and makes colour-tinted
 // copies (used for the popsicle, which takes the colour of the chosen flavour).
 
+import { VERSION } from '../version.js';
+
 const cache = new Map(); // src -> HTMLImageElement
 
 export function loadImage(src) {
@@ -9,7 +11,7 @@ export function loadImage(src) {
     const img = new Image();
     img.onload = () => { cache.set(src, img); resolve(img); };
     img.onerror = () => reject(new Error('Could not load ' + src));
-    img.src = src;
+    img.src = `${src}?v=${VERSION}`; // version in the address: new art is never served from an old cache
   });
 }
 
