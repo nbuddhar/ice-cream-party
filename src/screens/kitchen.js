@@ -7,8 +7,8 @@ import { UndoStack } from '../game/undo.js';
 import { trackPointer } from '../game/drag.js';
 import { wiggle, bounce, fallAway, suckInto, popIn } from '../game/fx.js';
 import {
-  IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, removeTopScoop, tintPopsicle,
-  addItem, moveItem, removeItem, landingPoint, randomSpot, MAX_SCOOPS, MAX_ITEMS,
+  IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
+  addLayer, addItem, moveItem, removeItem, landingPoint, randomSpot, MAX_SCOOPS, MAX_ITEMS,
 } from '../game/icecream.js';
 
 // Layout in design space (1600 x 900)
@@ -36,7 +36,7 @@ export class Kitchen {
 
     this.ice = new IceCreamView(this.layer, L.ice);
     this.ice.onBaseDown = (node) => wiggle(this.ice.group);
-    this.ice.onScoopDown = (i, node, evt) => this.dragScoop(i, node, evt);
+    this.ice.onScoopDown = (uid, node, evt) => this.dragScoop(uid, node, evt);
     this.ice.onItemDown = (uid, node, evt) => this.dragItem(uid, node, evt);
 
     this.trash = this.makeButton(L.trash, UI.trash, () => wiggle(this.trash));
@@ -56,14 +56,15 @@ export class Kitchen {
 
   // ------------------------------------------------------------ state changes
 
+  // mutate may return a uid, used to animate the thing it just added or moved
   commit(mutate, anim) {
     this.undo.push(this.state);
-    mutate(this.state);
-    this.refresh(anim);
+    const uid = mutate(this.state);
+    this.refresh(anim, uid);
   }
 
-  refresh(anim) {
-    this.ice.render(this.state, anim);
+  refresh(anim, uid) {
+    this.ice.render(this.state, anim, uid);
     this.undoBtn.opacity(this.undo.canUndo ? 1 : 0.45);
     if (this.category === 'bases') this.tray.show(byCategory('bases'), this.state.base);
   }
@@ -83,10 +84,15 @@ export class Kitchen {
       return true;
     }
     if (def.category === 'scoops') {
-      if (!holdsScoops(this.state)) { this.commit((s) => tintPopsicle(s, def.id), 'base'); return true; }
-      if (this.state.flavorStack.length >= MAX_SCOOPS) { wiggle(this.ice.group); return false; }
-      const dx = spot ? spot.x : Math.random() * 24 - 12;
-      this.commit((s) => addScoop(s, def.id, dx), 'scoop');
+      if (!holdsScoops(this.state)) {
+        const L = this.state.popsicle.layers;
+        if (L.length && L[L.length - 1] === def.id) { wiggle(this.ice.group); return true; } // already on top
+        this.commit((s) => { addLayer(s, def.id); }, 'base');
+        return true;
+      }
+      if (this.state.scoops.length >= MAX_SCOOPS) { wiggle(this.ice.group); return false; }
+      const x = spot ? spot.x : tapScoopX(this.state);
+      this.commit((s) => addScoop(s, def.id, x), 'scoop');
       return true;
     }
     if (this.state.items.length >= MAX_ITEMS) { wiggle(this.ice.group); return false; }
@@ -179,9 +185,9 @@ export class Kitchen {
     });
   }
 
-  dragScoop(index, node, evt) {
-    if (index !== this.state.flavorStack.length - 1) { wiggle(node); return; } // only the top scoop comes off
-    const home = node.position();
+  // Any scoop can be picked up: drop it on the ice cream to move it, on the trash to remove it,
+  // or far away to drop it off. Scoops that were resting on it settle down.
+  dragScoop(uid, node, evt) {
     let grab = null;
     trackPointer(this.stage, evt, {
       onMove: (p, start, moved) => {
@@ -198,16 +204,21 @@ export class Kitchen {
       onEnd: (p, start, moved, cancelled) => {
         this.setTrashHot(false);
         if (!moved) { wiggle(node); return; }
-        if (!cancelled && this.overTrash(p)) {
-          // scoop images are positioned by their top-left corner; aim the centre at the trash
-          const half = node.width() / 2;
-          node.setAttrs({ offsetX: half, offsetY: half, x: node.x() + half, y: node.y() + half });
+        if (cancelled) { this.refresh(); return; }
+        // scoop pictures are placed by their top-left corner; work with the centre instead
+        const half = node.width() / 2;
+        node.setAttrs({ offsetX: half, offsetY: half, x: node.x() + half, y: node.y() + half });
+        if (this.overTrash(p)) {
           suckInto(this.detach(node), L.trash.x, L.trash.y);
-          this.commit((s) => removeTopScoop(s));
+          this.commit((s) => removeScoop(s, uid));
           bounce(this.trash);
-          return;
+        } else if (this.ice.isNear(this.state, this.ice.toDesign(node.position()), 120)) {
+          const x = node.x();
+          this.commit((s) => { moveScoop(s, uid, x); return uid; }, 'scoop');
+        } else {
+          fallAway(this.detach(node));
+          this.commit((s) => removeScoop(s, uid));
         }
-        new Konva.Tween({ node, duration: 0.3, x: home.x, y: home.y, easing: Konva.Easings.BackEaseOut }).play();
       },
     });
   }

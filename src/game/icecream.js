@@ -5,9 +5,12 @@ import { byId } from '../catalog.js';
 import { getImage, getTinted } from './images.js';
 import { plopIn, popIn, squash } from './fx.js';
 
-export const MAX_SCOOPS = 8;
+export const MAX_SCOOPS = 10;
+export const MAX_LAYERS = 4;  // popsicle flavour layers
 export const MAX_ITEMS = 80;
-export const SNAP_DIST = 70; // a topping dropped this close to the edge is pulled onto the ice cream
+export const SNAP_DIST = 70;  // a topping dropped this close to the edge is pulled onto the ice cream
+const REST_K = 0.55;          // how deeply scoops sink into each other (smaller = more squished together)
+const SCOOP_REACH = 260;      // scoops can't be placed further sideways than this from the middle
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -19,38 +22,108 @@ const newUid = () => `t${Date.now().toString(36)}${(uidCounter++).toString(36)}`
 export function newCreation() {
   return {
     base: 'cone',
-    flavorStack: [],                     // [{ id, dx }] bottom to top; dx = small sideways offset
-    popsicle: { body: null, dip: null }, // flavour ids, used when the base is the stick
-    sauceStrokes: [],                    // M2
-    items: [],                           // [{ uid, id, x, y, scale, rotation }] back to front
+    scoops: [],              // [{ uid, id, x, y }] x,y = the point the scoop rests on; drawn bottom-first
+    popsicle: { layers: [] }, // flavour ids, bottom to top, used when the base is the stick
+    sauceStrokes: [],        // M2
+    items: [],               // [{ uid, id, x, y, scale, rotation }] back to front
   };
 }
 
 export const holdsScoops = (s) => byId(s.base).holdsScoops !== false;
 export const isEmpty = (s) =>
-  s.base === 'cone' && !s.flavorStack.length && !s.items.length && !s.popsicle.body;
+  s.base === 'cone' && !s.scoops.length && !s.items.length && !s.popsicle.layers.length;
 
 export function setBase(s, id) {
   s.base = id;
+  if (holdsScoops(s)) resettleScoops(s);
   resnapItems(s);
 }
 
-export function addScoop(s, id, dx = 0) {
-  s.flavorStack.push({ id, dx: clamp(dx, -30, 30) });
+// --- Scoops land where they are dropped and rest on whatever is under them:
+// the rim of the cone/cup, or one or two other scoops (treated as circles).
+
+function scoopGeom(sc) {
+  const f = byId(sc.id), S = f.size;
+  return { S, r: f.scoopHit.r * S, lift: (f.seat.bottom - f.scoopHit.cy) * S };
 }
 
-export function removeTopScoop(s) {
-  s.flavorStack.pop();
+// The resting height for a scoop at sc.x, or null if nothing is under it.
+function restY(s, sc, others) {
+  const g = scoopGeom(sc);
+  const b = byId(s.base);
+  let best = null;
+  if (Math.abs(sc.x) <= (b.rimWidth * b.size) / 2 + g.S * 0.15) best = 0; // on the rim (may overhang a bit)
+  for (const o of others) {
+    const go = scoopGeom(o);
+    const D = REST_K * (g.r + go.r);
+    const dx = sc.x - o.x;
+    if (Math.abs(dx) >= D) continue;
+    const y = (o.y - go.lift) - Math.sqrt(D * D - dx * dx) + g.lift;
+    if (best === null || y < best) best = y; // the highest support wins, like dropping from above
+  }
+  return best;
+}
+
+function settle(s, sc, others) {
+  sc.x = clamp(sc.x, -SCOOP_REACH, SCOOP_REACH);
+  for (let i = 0; i < 80; i++) {
+    const y = restY(s, sc, others);
+    if (y !== null) { sc.y = y; return; }
+    sc.x *= 0.93; // nothing underneath: slide inwards until it finds support
+  }
+  sc.x = 0;
+  sc.y = restY(s, sc, others) ?? 0;
+}
+
+// Let every scoop fall again (bottom ones first) after something under them changed.
+export function resettleScoops(s) {
+  const done = [];
+  for (const sc of [...s.scoops].sort((a, b) => b.y - a.y)) {
+    settle(s, sc, done);
+    done.push(sc);
+  }
+  s.scoops = done;
+}
+
+export function addScoop(s, id, x) {
+  const sc = { uid: newUid(), id, x, y: 0 };
+  settle(s, sc, s.scoops);
+  s.scoops.push(sc);
+  return sc.uid;
+}
+
+// x for a tapped flavour: just above the highest scoop, or on the rim.
+export function tapScoopX(s) {
+  if (!s.scoops.length) return rand(-10, 10);
+  const top = s.scoops.reduce((a, b) => (b.y < a.y ? b : a));
+  return top.x + rand(-10, 10);
+}
+
+export function moveScoop(s, uid, x) {
+  const sc = s.scoops.find((o) => o.uid === uid);
+  if (!sc) return;
+  s.scoops = s.scoops.filter((o) => o !== sc);
+  resettleScoops(s);
+  sc.x = x;
+  settle(s, sc, s.scoops);
+  s.scoops.push(sc);
   resnapItems(s);
 }
 
-// Popsicle: first flavour colours the whole popsicle, a different one adds a 2-tone dip,
-// tapping the body flavour again removes the dip.
-export function tintPopsicle(s, id) {
-  const p = s.popsicle;
-  if (!p.body) p.body = id;
-  else if (id === p.body) p.dip = null;
-  else p.dip = id;
+export function removeScoop(s, uid) {
+  s.scoops = s.scoops.filter((o) => o.uid !== uid);
+  resettleScoops(s);
+  resnapItems(s);
+}
+
+// Popsicle: every flavour adds a new layer on top (up to MAX_LAYERS);
+// when full, a new flavour replaces the top layer.
+export function addLayer(s, id) {
+  const L = s.popsicle.layers;
+  if (L.length && L[L.length - 1] === id) return false; // same as the top layer: nothing to change
+  if (L.length >= MAX_LAYERS) L[L.length - 1] = id;
+  else L.push(id);
+  return true;
 }
 
 export function addItem(s, id, x, y) {
@@ -86,16 +159,13 @@ function baseBox(s) {
   return { x: -b.anchor.x * b.size, y: -b.anchor.y * b.size, size: b.size, def: b };
 }
 
-// Where each scoop is drawn. Each scoop's "bottom seat" rests on the "top seat" of the one below.
+// Picture boxes for the scoops, lowest first (so higher scoops' drips overlap lower ones).
 export function scoopLayout(s) {
   if (!holdsScoops(s)) return [];
-  let seatY = 0;
-  return s.flavorStack.map((sc) => {
+  return [...s.scoops].sort((a, b) => b.y - a.y).map((sc) => {
     const f = byId(sc.id);
     const size = f.size;
-    const y = seatY - f.seat.bottom * size;
-    seatY = y + f.seat.top * size;
-    return { id: sc.id, x: sc.dx - size / 2, y, size, def: f };
+    return { uid: sc.uid, id: sc.id, x: sc.x - size / 2, y: sc.y - f.seat.bottom * size, size, def: f };
   });
 }
 
@@ -143,10 +213,10 @@ export function landingPoint(s, p, snap = SNAP_DIST) {
   return r.d <= snap ? r.q : null;
 }
 
-// A random spot for a tapped topping: on the top scoop, or on the base if there are none.
+// A random spot for a tapped topping: on the highest scoop, or on the base if there are none.
 export function randomSpot(s) {
   const shapes = hitShapes(s);
-  const sh = shapes[shapes.length - 1];
+  const sh = shapes.reduce((a, b) => (b.type === 'circle' && (a.type !== 'circle' || b.cy < a.cy) ? b : a));
   if (sh.type === 'circle') {
     const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * sh.r * 0.65;
     return { x: sh.cx + Math.cos(a) * r, y: sh.cy + Math.sin(a) * r };
@@ -186,7 +256,7 @@ export class IceCreamView {
     this.group.add(this.baseG, this.scoopG, this.itemG);
     layer.add(this.shadow, this.group);
     this.onBaseDown = null;   // (node, evt)
-    this.onScoopDown = null;  // (index, node, evt)
+    this.onScoopDown = null;  // (uid, node, evt)
     this.onItemDown = null;   // (uid, node, evt)
     this.fitted = false;
     this.fitTween = null;
@@ -203,7 +273,8 @@ export class IceCreamView {
     return p.x > b.left - m && p.x < b.right + m && p.y > b.top - m && p.y < b.bottom + m;
   }
 
-  render(s, anim = null) {
+  // anim: 'scoop' (with the scoop's uid), 'item' (the newest topping) or 'base'
+  render(s, anim = null, uid = null) {
     this.baseG.destroyChildren();
     this.scoopG.destroyChildren();
     this.itemG.destroyChildren();
@@ -215,36 +286,41 @@ export class IceCreamView {
     baseNode.on('pointerdown', (e) => this.onBaseDown && this.onBaseDown(baseNode, e.evt));
     this.baseG.add(baseNode);
     if (b.tint) {
-      const bodyColor = s.popsicle.body ? byId(s.popsicle.body).color : '#ffffff';
-      this.baseG.add(new Konva.Image({ image: getTinted(b.tint, bodyColor, bb.size), ...box, listening: false }));
-      if (s.popsicle.dip) {
-        const dipY = bb.y + b.dipLine * bb.size;
-        const x0 = bb.x, x1 = bb.x + bb.size;
-        const dip = new Konva.Group({
+      // Popsicle: the bottom layer fills the whole body; each next layer covers everything
+      // above its wavy lower edge, so the body ends up split into equal bands.
+      const layers = s.popsicle.layers.length ? s.popsicle.layers : [null];
+      const top = bb.y + b.bodyTop * bb.size, bottom = bb.y + b.bodyBottom * bb.size;
+      const band = (bottom - top) / layers.length;
+      const x0 = bb.x, x1 = bb.x + bb.size;
+      layers.forEach((id, i) => {
+        const color = id ? byId(id).color : '#ffffff';
+        const img = new Konva.Image({ image: getTinted(b.tint, color, bb.size), ...box, listening: false });
+        if (i === 0) { this.baseG.add(img); return; }
+        const edgeY = bottom - band * i;
+        const g = new Konva.Group({
           listening: false,
-          clipFunc(ctx) { // wavy edge, like chocolate dip
+          clipFunc(ctx) { // wavy lower edge
             ctx.moveTo(x0, bb.y);
             ctx.lineTo(x1, bb.y);
             const steps = 24;
-            for (let i = steps; i >= 0; i--) {
-              const x = x0 + ((x1 - x0) * i) / steps;
-              ctx.lineTo(x, dipY + Math.sin(i * 1.3) * 10 + (i % 2) * 4);
+            for (let k = steps; k >= 0; k--) {
+              ctx.lineTo(x0 + ((x1 - x0) * k) / steps, edgeY + Math.sin(k * 1.3 + i * 2) * 9 + (k % 2) * 3);
             }
             ctx.closePath();
           },
         });
-        dip.add(new Konva.Image({ image: getTinted(b.tint, byId(s.popsicle.dip).color, bb.size), ...box }));
-        this.baseG.add(dip);
-      }
+        g.add(img);
+        this.baseG.add(g);
+      });
       if (b.shine) this.baseG.add(new Konva.Image({ image: getImage(b.shine), ...box, listening: false }));
     }
 
     // Scoops
-    scoopLayout(s).forEach((sc, i) => {
-      const n = new Konva.Image({ image: getImage(sc.def.image), x: sc.x, y: sc.y, width: sc.size, height: sc.size });
-      n.on('pointerdown', (e) => this.onScoopDown && this.onScoopDown(i, n, e.evt));
+    for (const sc of scoopLayout(s)) {
+      const n = new Konva.Image({ id: sc.uid, image: getImage(sc.def.image), x: sc.x, y: sc.y, width: sc.size, height: sc.size });
+      n.on('pointerdown', (e) => this.onScoopDown && this.onScoopDown(sc.uid, n, e.evt));
       this.scoopG.add(n);
-    });
+    }
 
     // Toppings
     for (const it of s.items) {
@@ -257,7 +333,8 @@ export class IceCreamView {
       this.itemG.add(n);
     }
 
-    if (anim === 'scoop' && this.scoopG.children.length) plopIn(this.scoopG.children[this.scoopG.children.length - 1]);
+    const plopped = anim === 'scoop' && uid && this.scoopG.findOne('#' + uid);
+    if (plopped) plopIn(plopped, 90);
     if (anim === 'item' && this.itemG.children.length) popIn(this.itemG.children[this.itemG.children.length - 1]);
     if (anim === 'base') squash(this.baseG);
 

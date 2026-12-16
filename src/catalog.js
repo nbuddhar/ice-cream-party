@@ -11,18 +11,18 @@
 //
 // Shape data (fractions of the picture's width/height, 0..1). If you swap a
 // picture for one with a different shape, adjust these numbers to match:
-//   anchor    (bases) the point where the first scoop sits (the rim)
+//   anchor    (bases) the middle of the rim, where scoops sit
+//   rimWidth  (bases) how wide the rim is; scoops dropped over it rest on it
 //   hit       (bases) [left, top, right, bottom] box where toppings can stick
 //   holdsScoops (bases) false = scoops can't go on it (the popsicle)
 //   tint/shine  (popsicle) white body picture that gets the flavour colour,
 //               and a highlight drawn on top of it
-//   dipLine   (popsicle) how far down the 2-tone dip reaches
-//   seat      (scoops) bottom = where it rests on the thing below,
-//             top = where the next scoop rests on it
-//   scoopHit  (scoops) circle where toppings can stick {cx, cy, r}
+//   bodyTop/bodyBottom (popsicle) the part that is split into flavour layers
+//   seat      (scoops) bottom = the point it rests on
+//   scoopHit  (scoops) circle used for resting on other scoops and for toppings {cx, cy, r}
 //   upright   (toppings) keep it standing straight (candle, flag)
 
-const SCOOP_SHAPE = { seat: { bottom: 0.66, top: 0.24 }, scoopHit: { cx: 0.5, cy: 0.42, r: 0.38 } };
+const SCOOP_SHAPE = { seat: { bottom: 0.66 }, scoopHit: { cx: 0.5, cy: 0.42, r: 0.38 } };
 
 export const CATEGORIES = [
   { id: 'bases',    icon: 'assets/ui/cat-base.svg' },
@@ -42,12 +42,13 @@ export const UI = {
 export const CATALOG = [
   // ---- bases ----
   { id: 'cone',  category: 'bases', image: 'assets/bases/cone.svg',  size: 360, voice: 'cone',
-    anchor: { x: 0.5, y: 0.35 }, hit: [0.27, 0.34, 0.73, 0.72] },
+    anchor: { x: 0.5, y: 0.35 }, rimWidth: 0.53, hit: [0.27, 0.34, 0.73, 0.72] },
   { id: 'cup',   category: 'bases', image: 'assets/bases/cup.svg',   size: 360, voice: 'cup',
-    anchor: { x: 0.5, y: 0.38 }, hit: [0.16, 0.36, 0.84, 0.92] },
+    anchor: { x: 0.5, y: 0.38 }, rimWidth: 0.73, hit: [0.16, 0.36, 0.84, 0.92] },
   { id: 'stick', category: 'bases', image: 'assets/bases/stick.svg', size: 360, voice: 'popsicle',
     anchor: { x: 0.5, y: 0.68 }, hit: [0.25, 0.12, 0.75, 0.66], holdsScoops: false,
-    tint: 'assets/bases/stick-body.svg', shine: 'assets/bases/stick-shine.svg', dipLine: 0.34 },
+    tint: 'assets/bases/stick-body.svg', shine: 'assets/bases/stick-shine.svg',
+    bodyTop: 0.1, bodyBottom: 0.68 },
 
   // ---- scoops ----
   { id: 'vanilla',    category: 'scoops', image: 'assets/scoops/vanilla.svg',    size: 300, voice: 'vanilla',    color: '#fff0c2', ...SCOOP_SHAPE },
