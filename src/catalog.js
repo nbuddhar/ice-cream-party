@@ -92,6 +92,9 @@ export const CATALOG = [
   { id: 'strawberry-sauce', category: 'sauce', image: 'assets/sauces/strawberry.svg', voice: 'strawberry_sauce', color: '#f0386a', shine: '#ff8fae', width: 30 },
   { id: 'caramel-sauce',    category: 'sauce', image: 'assets/sauces/caramel.svg',    voice: 'caramel',          color: '#d98b2b', shine: '#f7c27a', width: 30 },
 
+
+  { id: 'erase-sauce',      category: 'sauce',     image: 'assets/tools/eraser.svg', eraser: true, voice: 'eraser' },
+
   // ---- sprinkles (shaken on; pieces are white pictures tinted with these colours) ----
   { id: 'rainbow-sprinkles', category: 'sprinkles', image: 'assets/sprinkles/rainbow.svg', voice: 'sprinkles',
     piece: 'assets/sprinkles/piece-rod.svg', pieceSize: 28, colors: ['#ff5a6e', '#ffb21c', '#ffe14d', '#5fd17a', '#5aa9ff', '#b07cff'] },
@@ -99,6 +102,8 @@ export const CATALOG = [
     piece: 'assets/sprinkles/piece-rod.svg', pieceSize: 28, colors: ['#6e3d1e', '#8a5230', '#4e2a12', '#a5693c'] },
   { id: 'star-sprinkles',    category: 'sprinkles', image: 'assets/sprinkles/stars.svg', voice: 'stars',
     piece: 'assets/sprinkles/piece-star.svg', pieceSize: 30, colors: ['#ffd84d', '#ff7fb2', '#ffffff', '#8fd3ff'] },
+
+  { id: 'erase-sprinkles',  category: 'sprinkles', image: 'assets/tools/eraser.svg', eraser: true, voice: 'eraser' },
 
   // ---- toppings ----
   { id: 'cherry',           category: 'toppings', image: 'assets/toppings/cherry.svg',           size: 90,  voice: 'cherry' },

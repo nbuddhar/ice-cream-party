@@ -52,6 +52,28 @@ export function addSprinkles(s, pieces) {
 // Is a local point on the ice cream? (sprinkles that miss are not kept)
 export const isOnIceCream = (s, p) => nearestInside(s, p).d === 0;
 
+// Rub out sauce (which='sauce') or sprinkles (which='sprinkles') near local point p, radius r.
+// A touched sauce line is wiped whole. apply=false only checks whether anything would go.
+export function eraseAt(s, p, r, which, apply = true) {
+  let changed = false;
+  if (which === 'sauce') {
+    const keep = s.sauceStrokes.filter((st) => {
+      const reach = r + byId(st.id).width / 2;
+      for (let i = 0; i < st.points.length; i += 2) {
+        if (Math.hypot(st.points[i] - p.x, st.points[i + 1] - p.y) < reach) return false;
+      }
+      return true;
+    });
+    changed = keep.length !== s.sauceStrokes.length;
+    if (changed && apply) s.sauceStrokes = keep;
+  } else {
+    const keep = s.sprinkles.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) >= r);
+    changed = keep.length !== s.sprinkles.length;
+    if (changed && apply) s.sprinkles = keep;
+  }
+  return changed;
+}
+
 export function scaleItem(s, uid, factor) {
   const it = s.items.find((o) => o.uid === uid);
   if (it) it.scale = clamp(Math.round(it.scale * factor * 100) / 100, 0.5, 2.5);

@@ -11,7 +11,7 @@ import { play } from '../audio/sfx.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
   addLayer, addItem, moveItem, removeItem, scaleItem, rotateItem, landingPoint, randomSpot,
-  addSauceStroke, saucePointCount, addSprinkles, isOnIceCream, makeSauceNode, makeSprinkleNode,
+  addSauceStroke, saucePointCount, eraseAt, addSprinkles, isOnIceCream, makeSauceNode, makeSprinkleNode,
   MAX_SCOOPS, MAX_ITEMS, MAX_SAUCE_POINTS, MAX_SPRINKLES,
 } from '../game/icecream.js';
 
@@ -234,10 +234,11 @@ export class Kitchen {
 
   toolDown(evt) {
     if (!this.tool) return;
-    trackPointer(this.stage, evt, {
+    const ok = trackPointer(this.stage, evt, {
       onMove: (p) => this.toolMove(p),
       onEnd: (p, start, moved, cancelled) => this.toolEnd(cancelled),
     });
+    if (!ok) return; // a second finger must not start a second bottle
     const r = this.stage.container().getBoundingClientRect();
     this.toolStart({
       x: (evt.clientX - r.left - this.stage.x()) / this.stage.scaleX(),
@@ -247,6 +248,9 @@ export class Kitchen {
 
   // The bottle or shaker shown under the finger, upside down, pouring.
   makeToolGhost(def) {
+    if (def.eraser) {
+      return new Konva.Image({ image: getImage(def.image), width: 150, height: 150, offsetX: 75, offsetY: 75, listening: false });
+    }
     const sauce = def.category === 'sauce';
     const cfg = sauce ? TOOLS.bottle : TOOLS.shaker, spot = sauce ? cfg.tip : cfg.holes;
     return new Konva.Image({
@@ -257,10 +261,18 @@ export class Kitchen {
 
   toolStart(p) {
     const def = this.tool;
+    if (!def || this.stroke) return;
     const q = { x: p.x, y: p.y - TOOL_LIFT };
+    if (this.toolGhost) this.toolGhost.destroy();
     this.toolGhost = this.makeToolGhost(def);
     this.toolGhost.position(q);
     this.topLayer.add(this.toolGhost);
+    this.topLayer.batchDraw();
+    if (def.eraser) {
+      this.stroke = { def, changed: false };
+      this.eraseHere(q);
+      return;
+    }
     if (def.category === 'sauce') {
       const full = saucePointCount(this.state) >= MAX_SAUCE_POINTS;
       const l = this.ice.toLocal(q);
@@ -281,6 +293,8 @@ export class Kitchen {
     if (!st) return;
     const q = { x: p.x, y: p.y - TOOL_LIFT };
     this.toolGhost.position(q);
+    this.topLayer.batchDraw();
+    if (st.def.eraser) { this.eraseHere(q); return; }
     if (st.def.category === 'sauce') {
       if (st.full) return;
       const l = this.ice.toLocal(q);
@@ -315,12 +329,23 @@ export class Kitchen {
     bounce(this.toolGhost, 1.08);
   }
 
+  // Rub out whatever is under the eraser (one undo step for the whole rub).
+  eraseHere(q) {
+    const st = this.stroke, l = this.ice.toLocal(q), r = 48 / this.ice.scale();
+    if (!eraseAt(this.state, l, r, st.def.category, false)) return;
+    if (!st.changed) { this.undo.push(this.state); st.changed = true; }
+    eraseAt(this.state, l, r, st.def.category);
+    play('whoosh', 140);
+    this.ice.render(this.state);
+  }
+
   toolEnd(cancelled) {
     const st = this.stroke;
     this.stroke = null;
     if (this.toolGhost) { this.toolGhost.destroy(); this.toolGhost = null; }
+    this.topLayer.draw(); // make sure the bottle really disappears
     if (!st) return;
-    if (cancelled) { this.refresh(); return; }
+    if (cancelled || st.def.eraser) { this.refresh(); return; }
     if (st.def.category === 'sauce') {
       if (st.points.length >= 2) this.commit((s) => addSauceStroke(s, st.def.id, st.points));
     } else if (st.pieces.length) {
@@ -556,6 +581,7 @@ export class Kitchen {
   }
 
   selectCategory(id) {
+    if (this.stroke || this.toolGhost) this.toolEnd(true); // leaving mid-stroke: drop the bottle
     if (this.station) this.closeStation();
     this.category = id;
     for (const t of this.tabs) {
