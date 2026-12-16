@@ -36,14 +36,74 @@ export function stop() {
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
 }
 
+// ---- picking the most natural-sounding voice on the device
+// Device voices vary a lot: modern "Natural / Neural / Premium / Enhanced" ones sound far better
+// than the old built-in ones. We rank what is installed and give each family member their own.
+const FEMALE = /samantha|ava\b|allison|susan|victoria|karen|moira|tessa|serena|zira|aria|jenny|hazel|emma|joanna|salli|kendra|kimberly|ivy|libby|sonia|natasha|catherine|fiona|nicky|stephanie|zoe/i;
+const MALE = /daniel|alex\b|oliver|aaron|arthur|gordon|david|mark\b|guy\b|ryan|matthew|joey|justin|george|james|thomas|rishi|lee\b|brian|russell|eric|christopher|tom\b|evan|nathan/i;
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred\b|junior|ralph|kathy|princess|grandma|grandpa|rocko|shelley|sandy|flo\b|eddy|reed\b|robot/i;
+
+export function scoreVoice(v) {
+  let s = 0;
+  if (/natural|neural|online/i.test(v.name)) s += 60;
+  if (/premium|enhanced|siri/i.test(v.name)) s += 40;
+  if (/google/i.test(v.name)) s += 15;
+  if (genderOf(v.name)) s += 10;
+  if (/compact/i.test(v.name)) s -= 25;
+  if (/^en[-_]US/i.test(v.lang)) s += 6; else if (/^en[-_](GB|AU|IE|ZA|IN)/i.test(v.lang)) s += 3;
+  if (v.localService) s += 4;
+  return s;
+}
+
+// 'f', 'm' or null (unknown) from a voice's name
+export function genderOf(name) {
+  if (/female|woman/i.test(name)) return 'f';
+  if (/\bmale\b|\bman\b/i.test(name)) return 'm';
+  if (FEMALE.test(name)) return 'f';
+  if (MALE.test(name)) return 'm';
+  return null;
+}
+
+// Best English voices for a gender ('f' or 'm'), best first. Voices of unknown gender are skipped.
+export function rankVoices(list, gender) {
+  return list
+    .filter((v) => /^en/i.test(v.lang) && !NOVELTY.test(v.name) && genderOf(v.name) === gender)
+    .sort((a, b) => scoreVoice(b) - scoreVoice(a));
+}
+
+let allVoices = [];
+function loadVoices() {
+  try { allVoices = (window.speechSynthesis && window.speechSynthesis.getVoices()) || []; } catch (e) { allVoices = []; }
+}
+if (window.speechSynthesis) {
+  loadVoices();
+  window.speechSynthesis.addEventListener && window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+}
+
+function voiceFor(c) {
+  const gender = c ? c.gender : 'f';
+  const pool = rankVoices(allVoices, gender);
+  if (pool.length) return pool[Math.min(c ? c.voiceNo : 0, pool.length - 1)];
+  // no voice we can tell the gender of: any decent English one
+  const any = allVoices.filter((v) => /^en/i.test(v.lang) && !NOVELTY.test(v.name)).sort((a, b) => scoreVoice(b) - scoreVoice(a));
+  return any[0] || null;
+}
+
+const jitter = (amount) => (Math.random() * 2 - 1) * amount;
+
 function speakText(speaker, line) {
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
-  const u = new SpeechSynthesisUtterance(textFor(line));
+  const text = textFor(line);
+  const u = new SpeechSynthesisUtterance(text);
   const c = characterById(speaker);
-  u.lang = 'en-US';
-  u.pitch = c ? c.pitch : 1.25;
-  u.rate = c ? c.rate : 0.95;
+  const v = voiceFor(c);
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+  // A little change from one saying to the next, and a lift for excited lines, so it is less flat.
+  const excited = /!$/.test(text) ? 1 : 0;
+  u.pitch = (c ? c.pitch : 1.1) + jitter(0.05) + excited * 0.07;
+  u.rate = (c ? c.rate : 0.95) + jitter(0.04) + excited * 0.03;
+  u.volume = 1;
   current = u;
   synth.cancel();
   synth.speak(u);

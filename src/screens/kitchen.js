@@ -29,8 +29,8 @@ const L = {
   trash: { x: 1010, y: 790, r: 70 },
   drawPad: { x: 190, y: 80, width: 910, height: 800 }, // where touches draw sauce / shake sprinkles
   bell: { x: 110, y: 500, r: 64 },
-  customer: { x: 350, bottom: 880, width: 400 },
-  serveX: 610,       // where the ice cream goes when it is handed over
+  customer: { x: 360, bottom: 900, width: 480 }, // 20% bigger than before (was 400)
+  serveX: 660,       // where the ice cream goes when it is handed over
   serveReach: 230,   // dropping the ice cream this close to the customer serves it
 };
 const GHOST_LIFT = 50; // dragged items float a bit above the finger so the child can see them
@@ -319,7 +319,10 @@ export class Kitchen {
     setTimeout(() => { this.biteBusy = false; }, 380);
     clearInterval(this.nudge);
     this.eating.next();
-    play('crunch');
+    // odd bites are licked (and a slurp), even bites are bitten; then munching
+    const n = this.eating.count;
+    play(n % 2 === 1 ? 'lick' : 'bite');
+    setTimeout(() => this.phase !== 'gone' && play('chew'), n % 2 === 1 ? 420 : 140);
     squash(this.ice.group);
     this.crumbs(this.eating.biteSpot());
     this.customer.chew(this.eating.count % 2 === 1 && !this.eating.done);

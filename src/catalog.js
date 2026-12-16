@@ -50,14 +50,15 @@ export const UI = {
 };
 
 // The family. favorite = scoop flavour that makes them extra happy.
-// pitch / rate shape the placeholder text-to-speech voice (real recordings replace it later).
+// gender / pitch / rate shape the placeholder text-to-speech voice (real recordings replace it later):
+// the best voice of that gender found on the device is used, tuned by pitch and rate.
 export const CHARACTERS = [
-  { id: 'mom',     favorite: 'strawberry', pitch: 1.35, rate: 1.0 },
-  { id: 'dad',     favorite: 'chocolate',  pitch: 0.6,  rate: 0.95 },
-  { id: 'brother', favorite: 'mango',      pitch: 1.1,  rate: 1.15 },
-  { id: 'sister',  favorite: 'blueberry',  pitch: 1.7,  rate: 1.1 },
-  { id: 'grandma', favorite: 'vanilla',    pitch: 1.15, rate: 0.82 },
-  { id: 'grandpa', favorite: 'mint',       pitch: 0.45, rate: 0.82 },
+  { id: 'mom',     favorite: 'strawberry', gender: 'f', voiceNo: 0, pitch: 1.08, rate: 0.98 },
+  { id: 'dad',     favorite: 'chocolate',  gender: 'm', voiceNo: 0, pitch: 0.9,  rate: 0.96 },
+  { id: 'brother', favorite: 'mango',      gender: 'm', voiceNo: 1, pitch: 1.3,  rate: 1.08 },
+  { id: 'sister',  favorite: 'blueberry',  gender: 'f', voiceNo: 1, pitch: 1.4,  rate: 1.06 },
+  { id: 'grandma', favorite: 'vanilla',    gender: 'f', voiceNo: 2, pitch: 0.95, rate: 0.86 },
+  { id: 'grandpa', favorite: 'mint',       gender: 'm', voiceNo: 2, pitch: 0.8,  rate: 0.84 },
 ];
 export const EXPRESSIONS = ['idle', 'happy', 'chew', 'love'];
 export const characterImage = (id, expr = 'idle') => `assets/characters/${id}-${expr}.svg`;

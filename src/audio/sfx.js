@@ -93,6 +93,35 @@ const SOUNDS = {
   sparkle: () => [1568, 2093, 2637, 3136].forEach((f, i) => tone({ f0: f, t: i * 0.06, dur: 0.25, peak: 0.25 })),
   dunk: () => { tone({ f0: 300, f1: 90, dur: 0.25, peak: 0.6 }); [0.08, 0.15, 0.22].forEach((t) => tone({ f0: 700, f1: 1100, t, dur: 0.05, peak: 0.15 })); },
   crunch: () => { for (let i = 0; i < 5; i++) noise({ t: i * 0.03, dur: 0.04, filter: 'lowpass', f0: 2500, peak: 0.4 * Math.random() + 0.2 }); },
+  // Eating sounds. chew = wet, soft munching; lick = a slurpy swipe with a little smack; bite = soft crunch.
+  chew: () => {
+    for (let i = 0; i < 3; i++) {
+      const at = i * 0.2 + Math.random() * 0.02;
+      noise({ t: at, dur: 0.15, filter: 'bandpass', f0: 520 + Math.random() * 260, f1: 300, q: 3.2, peak: 0.7, attack: 0.025 });
+      tone({ t: at, f0: 150, f1: 70, dur: 0.13, peak: 0.28, attack: 0.012 });
+      noise({ t: at + 0.11, dur: 0.035, filter: 'highpass', f0: 3200, peak: 0.1 }); // tiny wet smack
+    }
+  },
+  lick: () => {
+    const now = ctx.currentTime, dur = 0.42;
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf;
+    bp.type = 'bandpass'; bp.Q.value = 5;
+    bp.frequency.setValueAtTime(650, now);
+    bp.frequency.exponentialRampToValueAtTime(2300, now + dur);
+    const trem = ctx.createOscillator(), depth = ctx.createGain(); // fast wobble = wet tongue
+    trem.frequency.value = 16; depth.gain.value = 0.18;
+    trem.connect(depth).connect(g.gain);
+    src.connect(bp).connect(g).connect(master);
+    const end = env(g, now, 0.06, 0.08, dur - 0.14, 0.7);
+    src.start(now, Math.random() * 0.5); trem.start(now);
+    src.stop(end + 0.02); trem.stop(end + 0.02);
+    tone({ t: dur - 0.06, f0: 380, f1: 920, dur: 0.1, peak: 0.22, attack: 0.01 }); // the "schlup" at the end
+  },
+  bite: () => {
+    for (let i = 0; i < 3; i++) noise({ t: i * 0.028, dur: 0.05, filter: 'lowpass', f0: 1800, peak: 0.16 + Math.random() * 0.1 });
+    tone({ f0: 220, f1: 110, dur: 0.08, peak: 0.2 });
+  },
   bell: () => { tone({ f0: 1318, dur: 1.0, peak: 0.35 }); tone({ f0: 2637, dur: 0.6, peak: 0.12 }); },
   undo: () => tone({ f0: 900, f1: 450, dur: 0.12, peak: 0.3 }),
 };
