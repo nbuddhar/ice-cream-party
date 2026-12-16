@@ -37,6 +37,25 @@ export const UI = {
   yes: 'assets/ui/yes.svg',
   no: 'assets/ui/no.svg',
   background: 'assets/ui/kitchen-bg.svg',
+  back: 'assets/ui/back.svg',
+};
+
+// Tools for the scooping mini-game. Fractions are of the picture's width/height.
+export const TOOLS = {
+  tub: {
+    image: 'assets/ui/tub.svg',
+    cream: 'assets/ui/tub-cream.svg', // white, gets the flavour colour
+    size: 320,
+    creamArea: [0.18, 0.22, 0.82, 0.52], // where scraping counts (and where a popsicle is dipped)
+  },
+  scooper: {
+    image: 'assets/ui/scooper.svg',
+    size: 250,
+    bowl: { x: 0.29, y: 0.29 },  // middle of the metal bowl (where the scoop ball sits)
+    grip: { x: 0.74, y: 0.74 },  // where the finger holds the handle
+    ball: 0.62,                  // full scoop ball width, as a fraction of the scooper size
+  },
+  swipesForScoop: 3,             // back-and-forth strokes needed to fill the scooper
 };
 
 export const CATALOG = [

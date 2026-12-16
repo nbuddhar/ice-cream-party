@@ -1,6 +1,6 @@
 // Boot: create the stage, scale the 1600x900 design to fit the screen,
 // load all pictures, then open the kitchen screen.
-import { CATALOG, CATEGORIES, UI } from './catalog.js';
+import { CATALOG, CATEGORIES, UI, TOOLS } from './catalog.js';
 import { preload } from './game/images.js';
 import { Kitchen } from './screens/kitchen.js';
 
@@ -24,6 +24,7 @@ const pictures = [
   ...CATALOG.flatMap((item) => [item.image, item.tint, item.shine].filter(Boolean)),
   ...CATEGORIES.map((c) => c.icon),
   ...Object.values(UI),
+  TOOLS.tub.image, TOOLS.tub.cream, TOOLS.scooper.image,
 ];
 
 preload(pictures)

@@ -3,9 +3,10 @@
 import { CATEGORIES, UI, byCategory } from '../catalog.js';
 import { getImage } from '../game/images.js';
 import { Tray } from '../game/tray.js';
+import { ScoopStation } from '../game/scoopstation.js';
 import { UndoStack } from '../game/undo.js';
 import { trackPointer } from '../game/drag.js';
-import { wiggle, bounce, fallAway, suckInto, popIn } from '../game/fx.js';
+import { wiggle, bounce, fallAway, suckInto, popIn, squash } from '../game/fx.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
   addLayer, addItem, moveItem, removeItem, landingPoint, randomSpot, MAX_SCOOPS, MAX_ITEMS,
@@ -35,7 +36,10 @@ export class Kitchen {
     this.undo = new UndoStack();
 
     this.ice = new IceCreamView(this.layer, L.ice);
-    this.ice.onBaseDown = (node) => wiggle(this.ice.group);
+    this.ice.onBaseDown = (node, evt) => {
+      if (this.station && this.station.isOpen && this.station.mode === 'dip') this.dragPopsicle(evt);
+      else wiggle(this.ice.group);
+    };
     this.ice.onScoopDown = (uid, node, evt) => this.dragScoop(uid, node, evt);
     this.ice.onItemDown = (uid, node, evt) => this.dragItem(uid, node, evt);
 
@@ -43,12 +47,17 @@ export class Kitchen {
     this.undoBtn = this.makeButton(L.undo, UI.undo, () => this.doUndo());
     this.makeButton(L.restart, UI.restart, () => this.askRestart());
 
+    // Flavours open the scooping station (tap or drag); everything else is used directly.
     this.tray = new Tray(this.layer, L.tray, {
-      onTap: (def) => this.useItem(def),
-      onDragStart: (def, p) => this.ghostStart(def, p),
+      onTap: (def) => (def.category === 'scoops' ? this.openStation(def) : this.useItem(def)),
+      onDragStart: (def, p) => (def.category === 'scoops' ? this.openStation(def) : this.ghostStart(def, p)),
       onDragMove: (p) => this.ghostMove(p),
       onDragEnd: (p, cancelled) => this.ghostEnd(p, cancelled),
     });
+    this.station = new ScoopStation(this.stage, this.layer, L.tray, {
+      onBack: () => this.closeStation(),
+      onDropScoop: (def, p) => this.dropScoop(def, p),
+    }, (cfg, icon, onTap, parent) => this.makeButton(cfg, icon, onTap, parent));
     this.makeTabs();
     this.selectCategory('scoops');
     this.refresh();
@@ -67,6 +76,70 @@ export class Kitchen {
     this.ice.render(this.state, anim, uid);
     this.undoBtn.opacity(this.undo.canUndo ? 1 : 0.45);
     if (this.category === 'bases') this.tray.show(byCategory('bases'), this.state.base);
+    // Undo can swap the base under an open station: close it if it no longer fits.
+    if (this.station && this.station.isOpen && (this.station.mode === 'scoop') !== holdsScoops(this.state)) {
+      this.closeStation();
+    }
+  }
+
+  // ------------------------------------------------------------ scooping station
+
+  openStation(def) {
+    this.tray.group.visible(false);
+    this.station.open(def, holdsScoops(this.state) ? 'scoop' : 'dip');
+    if (this.station.mode === 'dip') {
+      // hint: the popsicle leans towards the tub
+      const g = this.ice.group, x = L.ice.x;
+      new Konva.Tween({
+        node: g, duration: 0.25, x: x + 50, easing: Konva.Easings.EaseOut,
+        onFinish: () => new Konva.Tween({ node: g, duration: 0.6, x, easing: Konva.Easings.ElasticEaseOut }).play(),
+      }).play();
+    }
+  }
+
+  closeStation() {
+    if (!this.station.isOpen) return;
+    this.station.close();
+    this.tray.group.visible(true);
+    this.layer.draw();
+  }
+
+  // A full scooper was let go at design point p. Returns true if the scoop landed.
+  dropScoop(def, p) {
+    if (!this.ice.isNear(this.state, p, 160)) return false;
+    return this.useItem(def, this.ice.toLocal(p));
+  }
+
+  // Popsicle dipping: drag the whole popsicle into the tub and let go.
+  dragPopsicle(evt) {
+    const g = this.ice.group;
+    let off = null;
+    trackPointer(this.stage, evt, {
+      onMove: (p, start, moved) => {
+        if (!moved) return;
+        if (!off) { off = { x: g.x() - start.x, y: g.y() - start.y }; g.moveToTop(); }
+        g.position({ x: p.x + off.x, y: p.y + off.y });
+      },
+      onEnd: (p, start, moved, cancelled) => {
+        if (!moved) { wiggle(g); return; }
+        if (cancelled || !this.station.inCream(this.ice.baseCenter(this.state), 40)) {
+          this.ice.goHome(this.state);
+          return;
+        }
+        const def = this.station.def;
+        new Konva.Tween({ // dunk: down into the tub and back up, then add the layer
+          node: g, duration: 0.18, y: g.y() + 50, easing: Konva.Easings.EaseIn,
+          onFinish: () => new Konva.Tween({
+            node: g, duration: 0.2, y: g.y() - 50, easing: Konva.Easings.EaseOut,
+            onFinish: () => {
+              squash(this.station.tubG);
+              this.useItem(def);
+              this.ice.goHome(this.state);
+            },
+          }).play(),
+        }).play();
+      },
+    });
   }
 
   doUndo() {
@@ -276,6 +349,7 @@ export class Kitchen {
   }
 
   selectCategory(id) {
+    if (this.station) this.closeStation();
     this.category = id;
     for (const t of this.tabs) {
       const on = t.id === id;

@@ -343,6 +343,18 @@ export class IceCreamView {
     this.group.getLayer().draw();
   }
 
+  // Middle of the base's topping area (for the popsicle: the middle of its body), in design space.
+  baseCenter(s) {
+    const r = hitShapes(s)[0];
+    return this.toDesign({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+  }
+
+  // Slide back to the usual spot after being dragged (popsicle dipping).
+  goHome(s) {
+    new Konva.Tween({ node: this.group, duration: 0.4, x: this.cfg.x, easing: Konva.Easings.BackEaseOut }).play();
+    this.fit(s);
+  }
+
   // Shrink the whole ice cream when it gets too tall, keeping the base on the counter.
   fit(s) {
     const b = bounds(s);
