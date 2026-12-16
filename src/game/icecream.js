@@ -24,11 +24,16 @@ export function newCreation() {
     base: 'cone',
     scoops: [],              // [{ uid, id, x, y }] x,y = the point the scoop rests on; drawn bottom-first
     popsicle: { layers: [] }, // flavour ids, bottom to top, used when the base is the stick
-    sauceStrokes: [],        // [{ id, points: [x, y, x, y, ...] }] finger-drawn sauce
-    sprinkles: [],           // [{ id, c, x, y, r }] one entry per sprinkle piece (c = colour)
-    items: [],               // [{ uid, id, x, y, scale, rotation }] back to front
+    // Sauce, sprinkles and toppings are stacked in the order they were put on: each has
+    // z (a counter), and whatever was added or moved last is drawn on top.
+    sauceStrokes: [],        // [{ id, z, points: [x, y, x, y, ...] }] finger-drawn sauce
+    sprinkles: [],           // [{ id, z, c, x, y, r }] one entry per sprinkle piece (c = colour)
+    items: [],               // [{ uid, id, z, x, y, scale, rotation }]
+    seq: 0,                  // last z handed out
   };
 }
+
+const nextZ = (s) => (s.seq = (s.seq || 0) + 1);
 
 export const MAX_SAUCE_POINTS = 6000; // all strokes together; keeps older phones smooth
 export const MAX_SPRINKLES = 1200;
@@ -41,12 +46,14 @@ export const isEmpty = (s) =>
 export const saucePointCount = (s) => s.sauceStrokes.reduce((n, st) => n + st.points.length / 2, 0);
 
 export function addSauceStroke(s, id, points) {
-  s.sauceStrokes.push({ id, points: points.map((v) => Math.round(v)) });
+  s.sauceStrokes.push({ id, z: nextZ(s), points: points.map((v) => Math.round(v)) });
 }
 
 export function addSprinkles(s, pieces) {
   const room = MAX_SPRINKLES - s.sprinkles.length;
-  if (room > 0) s.sprinkles.push(...pieces.slice(0, room));
+  if (room <= 0) return;
+  const z = nextZ(s); // one shake = one layer
+  s.sprinkles.push(...pieces.slice(0, room).map((p) => ({ ...p, z })));
 }
 
 // Is a local point on the ice cream? (sprinkles that miss are not kept)
@@ -180,7 +187,7 @@ export function addLayer(s, id) {
 export function addItem(s, id, x, y) {
   const def = byId(id);
   const spin = def.upright ? 4 : 14;
-  s.items.push({ uid: newUid(), id, x, y, scale: 1, rotation: Math.round(rand(-spin, spin)) });
+  s.items.push({ uid: newUid(), id, z: nextZ(s), x, y, scale: 1, rotation: Math.round(rand(-spin, spin)) });
 }
 
 export function moveItem(s, uid, x, y) {
@@ -188,6 +195,7 @@ export function moveItem(s, uid, x, y) {
   if (i < 0) return;
   const [it] = s.items.splice(i, 1);
   it.x = x; it.y = y;
+  it.z = nextZ(s);
   s.items.push(it); // moved item comes to the front
 }
 
@@ -296,16 +304,20 @@ export function bounds(s) {
 export function makeSauceNode(id, points) {
   const def = byId(id);
   const pts = points.length === 2 ? [...points, points[0] + 0.5, points[1] + 0.5] : points; // a dot
-  const g = new Konva.Group({ listening: false });
+  const g = new Konva.Group({ listening: false, globalCompositeOperation: 'source-atop' });
   const common = { points: pts, lineCap: 'round', lineJoin: 'round', tension: 0.35, listening: false };
   g.add(new Konva.Line({ ...common, stroke: def.color, strokeWidth: def.width }));
   g.add(new Konva.Line({ ...common, stroke: def.shine, strokeWidth: def.width * 0.25, opacity: 0.8, x: -def.width * 0.15, y: -def.width * 0.2 }));
   return g;
 }
 
-// All sprinkle pieces drawn by one shape (much faster than one node per piece).
+// Sauce and sprinkle nodes use 'source-atop': they paint only where something is already
+// drawn (base, scoops, toppings under them), so they never smear onto the background.
+
+// Sprinkle pieces drawn by one shape (much faster than one node per piece).
 export function makeSprinkleNode(pieces) {
-  return new Konva.Shape({
+  const g = new Konva.Group({ listening: false, globalCompositeOperation: 'source-atop' });
+  g.add(new Konva.Shape({
     listening: false,
     sceneFunc(ctx) {
       for (const p of pieces) {
@@ -318,7 +330,8 @@ export function makeSprinkleNode(pieces) {
         ctx.restore();
       }
     },
-  });
+  }));
+  return g;
 }
 
 export class IceCreamView {
@@ -332,11 +345,8 @@ export class IceCreamView {
     this.group = new Konva.Group({ x: cfg.x, y: cfg.bottom - 240 });
     this.baseG = new Konva.Group();
     this.scoopG = new Konva.Group();
-    // Sauce and sprinkles: 'source-atop' paints only where something is already drawn
-    // (the base and scoops), so they can never smear onto the background.
-    this.coatG = new Konva.Group({ globalCompositeOperation: 'source-atop', listening: false });
-    this.itemG = new Konva.Group();
-    this.group.add(this.baseG, this.scoopG, this.coatG, this.itemG);
+    this.decoG = new Konva.Group(); // sauce, sprinkles and toppings, in the order they were put on
+    this.group.add(this.baseG, this.scoopG, this.decoG);
     layer.add(this.shadow, this.group);
     this.onBaseDown = null;   // (node, evt)
     this.onScoopDown = null;  // (uid, node, evt)
@@ -360,8 +370,7 @@ export class IceCreamView {
   render(s, anim = null, uid = null) {
     this.baseG.destroyChildren();
     this.scoopG.destroyChildren();
-    this.coatG.destroyChildren();
-    this.itemG.destroyChildren();
+    this.decoG.destroyChildren();
 
     // Base
     const bb = baseBox(s), b = bb.def;
@@ -406,24 +415,42 @@ export class IceCreamView {
       this.scoopG.add(n);
     }
 
-    // Sauce, then sprinkles on top of it
-    for (const st of s.sauceStrokes) this.coatG.add(makeSauceNode(st.id, st.points));
-    if (s.sprinkles.length) this.coatG.add(makeSprinkleNode(s.sprinkles));
-
-    // Toppings
-    for (const it of s.items) {
+    // Sauce, sprinkles and toppings, oldest first. Next-door sprinkle shakes share one node.
+    const deco = [
+      ...s.sauceStrokes.map((st) => ({ z: st.z || 0, sauce: st })),
+      ...s.items.map((it) => ({ z: it.z || 0, item: it })),
+    ];
+    const shakes = new Map();
+    for (const p of s.sprinkles) {
+      const z = p.z || 0;
+      if (!shakes.has(z)) shakes.set(z, []);
+      shakes.get(z).push(p);
+    }
+    for (const [z, pieces] of shakes) deco.push({ z, pieces });
+    deco.sort((a, b) => a.z - b.z);
+    let run = null;
+    for (const d of deco) {
+      if (d.pieces) {
+        if (!run) { run = []; this.decoG.add(makeSprinkleNode(run)); }
+        run.push(...d.pieces);
+        continue;
+      }
+      run = null;
+      if (d.sauce) { this.decoG.add(makeSauceNode(d.sauce.id, d.sauce.points)); continue; }
+      const it = d.item;
       const def = byId(it.id), img = getImage(def.image);
       const w = def.size * it.scale, h = (w * img.height) / img.width;
       const n = new Konva.Image({
         id: it.uid, image: img, x: it.x, y: it.y, width: w, height: h, offsetX: w / 2, offsetY: h / 2, rotation: it.rotation,
       });
       n.on('pointerdown', (e) => this.onItemDown && this.onItemDown(it.uid, n, e.evt));
-      this.itemG.add(n);
+      this.decoG.add(n);
     }
 
     const plopped = anim === 'scoop' && uid && this.scoopG.findOne('#' + uid);
     if (plopped) plopIn(plopped, 90);
-    if (anim === 'item' && this.itemG.children.length) popIn(this.itemG.children[this.itemG.children.length - 1]);
+    const newest = anim === 'item' && s.items.length && this.decoG.findOne('#' + s.items[s.items.length - 1].uid);
+    if (newest) popIn(newest);
     if (anim === 'base') squash(this.baseG);
 
     this.fit(s);

@@ -277,12 +277,12 @@ export class Kitchen {
       const full = saucePointCount(this.state) >= MAX_SAUCE_POINTS;
       const l = this.ice.toLocal(q);
       this.stroke = { def, full, points: [l.x, l.y], node: makeSauceNode(def.id, [l.x, l.y]) };
-      this.ice.coatG.add(this.stroke.node);
+      this.ice.decoG.add(this.stroke.node);
       if (full) wiggle(this.toolGhost); else play('squish');
     } else {
       this.stroke = { def, pieces: [], last: q, node: null };
       this.stroke.node = makeSprinkleNode(this.stroke.pieces);
-      this.ice.coatG.add(this.stroke.node);
+      this.ice.decoG.add(this.stroke.node);
       this.shake(q, 14);
     }
     this.layer.batchDraw();
@@ -374,7 +374,7 @@ export class Kitchen {
     this.bubbles.destroyChildren();
     const it = this.selected && this.state.items.find((o) => o.uid === this.selected);
     if (!it) { this.selected = null; this.topLayer.draw(); return; }
-    const node = this.ice.itemG.findOne('#' + it.uid);
+    const node = this.ice.decoG.findOne('#' + it.uid);
     const k = this.ice.fitTarget().k;
     const c = this.ice.toDesignAt({ x: it.x, y: it.y });
     const rad = (node ? Math.max(node.width(), node.height()) / 2 : 50) * k + 16;
