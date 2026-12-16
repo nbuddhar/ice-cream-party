@@ -12,6 +12,8 @@ import { play } from '../audio/sfx.js';
 import { say, stop as stopVoice } from '../audio/voice.js';
 import { Customer } from '../game/customer.js';
 import { addGear } from './gear.js';
+import { view, minR, minSize, backgroundTiles } from '../layout.js';
+import { savePhoto } from '../storage.js';
 import { Eating } from '../game/eating.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
@@ -20,22 +22,38 @@ import {
   MAX_SCOOPS, MAX_ITEMS, MAX_SAUCE_POINTS, MAX_SPRINKLES,
 } from '../game/icecream.js';
 
-// Layout in design space (1600 x 900)
-const L = {
-  ice: { x: 640, bottom: 800, maxH: 700 },
-  tray: { x: 1120, y: 40, width: 336, height: 820, cols: 2, cell: 146, pad: 14 },
-  tabs: { x: 1530, ys: [150, 300, 450, 600, 750], size: 116 },
-  undo: { x: 110, y: 160, r: 68 },
-  restart: { x: 110, y: 330, r: 56 },
-  trash: { x: 1010, y: 790, r: 70 },
-  drawPad: { x: 190, y: 80, width: 910, height: 800 }, // where touches draw sauce / shake sprinkles
-  bell: { x: 110, y: 500, r: 64 },
-  leave: { x: 110, y: 670, r: 56 },     // back to "who is it for?"
-  gear: { x: 70, y: 838, r: 44 },       // parent settings (hold 3 seconds)
-  customer: { x: 360, bottom: 900, width: 480 }, // 20% bigger than before (was 400)
-  serveX: 660,       // where the ice cream goes when it is handed over
-  serveReach: 230,   // dropping the ice cream this close to the customer serves it
-};
+// Layout in design space. The design is 1600 x 900; on wide phones it is wider (view.W, up to
+// 2000) and the right-hand side (tray, tabs, trash) moves to the right edge. Buttons, tabs and
+// tray cells grow on small screens so they stay at least 64 px for a finger.
+let L = null;
+function makeLayout() {
+  const W = view.W, extra = W - 1600;
+  const tabSize = Math.round(minSize(116));
+  const cell = Math.round(minSize(146));
+  const pad = 14;
+  const trayW = Math.max(336, 2 * cell + 3 * pad);
+  const tabsX = W - 70 - (tabSize - 116) / 2;
+  let spacing = Math.max(150, tabSize + 12);
+  if (spacing * 4 + tabSize > 880) spacing = (880 - tabSize) / 4;
+  const ys = [0, 1, 2, 3, 4].map((i) => 450 + (i - 2) * spacing);
+  const trayX = tabsX - tabSize / 2 - 24 - trayW;
+  const iceX = 640 + extra * 0.5;
+  return {
+    ice: { x: iceX, bottom: 800, maxH: 700 },
+    tray: { x: trayX, y: 40, width: trayW, height: 820, cols: 2, cell, pad },
+    tabs: { x: tabsX, ys, size: tabSize },
+    undo: { x: 110, y: 160, r: 68 },
+    restart: { x: 110, y: 330, r: 56 },
+    trash: { x: trayX - 110, y: 790, r: 70 },
+    drawPad: { x: 190, y: 80, width: trayX - 20 - 190, height: 800 }, // where touches draw sauce / shake sprinkles
+    bell: { x: 110, y: 500, r: 64 },
+    leave: { x: 110, y: 670, r: 56 },     // back to "who is it for?"
+    gear: { x: 70, y: 838, r: 44 },       // parent settings (hold 3 seconds); not grown, it is for parents
+    customer: { x: 360 + extra * 0.3, bottom: 900, width: 480 },
+    serveX: iceX + 20,  // where the ice cream goes when it is handed over
+    serveReach: 230,    // dropping the ice cream this close to the customer serves it
+  };
+}
 const GHOST_LIFT = 50; // dragged items float a bit above the finger so the child can see them
 const TOOL_LIFT = 45;  // sauce / sprinkles come out a bit above the finger, so the finger doesn't hide them
 const TOOL_CATEGORIES = ['sauce', 'sprinkles'];
@@ -46,18 +64,16 @@ export class Kitchen {
     this.stage = stage;
     this.opts = opts;
     this.phase = 'make'; // 'make' -> 'serving' -> 'eating' -> 'done'
+    L = makeLayout();
     this.bgLayer = new Konva.Layer({ listening: false });
     this.layer = new Konva.Layer();
     this.topLayer = new Konva.Layer();
     stage.add(this.bgLayer, this.layer, this.topLayer);
-    this.bgLayer.add(new Konva.Image({ image: getImage(UI.background), width: 1600, height: 900 }));
+    this.bgLayer.add(...backgroundTiles(getImage(UI.background)));
 
     // The customer stands behind the counter: the counter front is drawn over their shoulders.
     this.customer = new Customer(this.layer, opts.customer || 'mom', L.customer);
-    this.layer.add(new Konva.Image({
-      image: getImage(UI.background), crop: { x: 0, y: 770, width: 1600, height: 130 },
-      x: 0, y: 770, width: 1600, height: 130, listening: false,
-    }));
+    this.layer.add(...backgroundTiles(getImage(UI.background), 770, 130));
 
     this.state = newCreation();
     this.undo = new UndoStack();
@@ -294,10 +310,27 @@ export class Kitchen {
       onFinish: () => {
         const fav = this.hasFavorite();
         this.customer.receive(fav);
+        setTimeout(() => this.takePhoto(), 120); // after the happy face is drawn
         if (fav) { this.hearts(this.customer.mouth().x, this.customer.mouth().y - 120); play('sparkle'); }
         setTimeout(() => this.startEating(), 2000);
       },
     }).play();
+  }
+
+  // Save a photo of the customer with the ice cream to the gallery (on this device only).
+  takePhoto() {
+    if (this.phase === 'gone') return;
+    try {
+      const st = this.stage, k = st.scaleX();
+      const x0 = Math.max(0, L.customer.x - 300), x1 = Math.min(view.W, L.serveX + 280);
+      const r = { x: x0, y: 50, w: x1 - x0, h: 850 };
+      const outW = 720; // pixels wide: plenty for a thumbnail and a full view, small to store
+      const dataUrl = st.toDataURL({
+        x: st.x() + r.x * k, y: st.y() + r.y * k, width: r.w * k, height: r.h * k,
+        pixelRatio: outW / (r.w * k), mimeType: 'image/jpeg', quality: 0.82,
+      });
+      savePhoto(dataUrl, this.customer.id);
+    } catch (e) { /* no photo is fine */ }
   }
 
   startEating() {
@@ -379,8 +412,8 @@ export class Kitchen {
     play('sparkle');
     setTimeout(() => {
       if (this.phase !== 'done') return;
-      const again = this.makeButton({ x: 830, y: 430, r: 90 }, UI.again, () => this.opts.onAgain && this.opts.onAgain());
-      const people = this.makeButton({ x: 1060, y: 430, r: 90 }, UI.people, () => this.opts.onPeople && this.opts.onPeople());
+      const again = this.makeButton({ x: L.serveX + 230, y: 430, r: 90 }, UI.again, () => this.opts.onAgain && this.opts.onAgain());
+      const people = this.makeButton({ x: L.serveX + 460, y: 430, r: 90 }, UI.people, () => this.opts.onPeople && this.opts.onPeople());
       popIn(again); popIn(people);
       this.layer.draw();
     }, 1400);
@@ -561,7 +594,8 @@ export class Kitchen {
       x: c.x, y: c.y, radius: rad, stroke: '#ffffff', strokeWidth: 7, dash: [16, 12], listening: false,
       shadowColor: '#a0406a', shadowOpacity: 0.3, shadowBlur: 8,
     }));
-    const R = rad + 62;
+    const br = minR(50);
+    const R = rad + br + 14;
     const spots = [
       { a: -45, icon: UI.plus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1.2)); } },
       { a: -135, icon: UI.minus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1 / 1.2)); } },
@@ -570,9 +604,9 @@ export class Kitchen {
     ];
     for (const sp of spots) {
       const rad2 = (sp.a * Math.PI) / 180;
-      const x = Math.min(1560, Math.max(60, c.x + Math.cos(rad2) * R));
-      const y = Math.min(850, Math.max(60, c.y + Math.sin(rad2) * R));
-      const b = this.makeButton({ x, y, r: 50 }, sp.icon, sp.act, this.bubbles);
+      const x = Math.min(view.W - br, Math.max(br, c.x + Math.cos(rad2) * R));
+      const y = Math.min(900 - br, Math.max(br, c.y + Math.sin(rad2) * R));
+      const b = this.makeButton({ x, y, r: br }, sp.icon, sp.act, this.bubbles);
       popIn(b);
     }
     this.topLayer.draw();
@@ -720,6 +754,7 @@ export class Kitchen {
   // ------------------------------------------------------------ buttons, tabs, start over
 
   makeButton({ x, y, r }, icon, onTap, layer = this.layer) {
+    r = minR(r); // at least 64 px on the real screen
     const g = new Konva.Group({ x, y });
     g.add(new Konva.Circle({
       radius: r, fill: '#ffffff', shadowColor: '#a0406a', shadowOpacity: 0.18, shadowBlur: 16, shadowOffsetY: 6,
@@ -795,14 +830,15 @@ export class Kitchen {
     this.deselect();
     const overlay = new Konva.Group();
     const close = () => { overlay.destroy(); this.topLayer.draw(); };
-    const dim = new Konva.Rect({ width: 1600, height: 900, fill: 'rgba(90,40,70,0.45)' });
+    const dim = new Konva.Rect({ width: view.W, height: 900, fill: 'rgba(90,40,70,0.45)' });
     dim.on('pointerdown', close);
     const s = 200;
-    const icon = new Konva.Image({ image: getImage(iconPath), x: 800 - s / 2, y: 330 - s / 2, width: s, height: s, listening: false });
+    const cx = view.W / 2;
+    const icon = new Konva.Image({ image: getImage(iconPath), x: cx - s / 2, y: 330 - s / 2, width: s, height: s, listening: false });
     overlay.add(dim, icon);
     this.topLayer.add(overlay);
-    this.makeButton({ x: 620, y: 610, r: 110 }, UI.yes, () => { close(); onYes(); }, overlay);
-    this.makeButton({ x: 980, y: 610, r: 110 }, UI.no, close, overlay);
+    this.makeButton({ x: cx - 180, y: 610, r: 110 }, UI.yes, () => { close(); onYes(); }, overlay);
+    this.makeButton({ x: cx + 180, y: 610, r: 110 }, UI.no, close, overlay);
     popIn(icon);
     this.topLayer.draw();
   }

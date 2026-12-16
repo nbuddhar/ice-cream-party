@@ -7,29 +7,35 @@ import { bounce, popIn } from '../game/fx.js';
 import { play } from '../audio/sfx.js';
 import { say } from '../audio/voice.js';
 import { addGear } from './gear.js';
+import { roundButton } from '../game/button.js';
+import { view, backgroundTiles } from '../layout.js';
 
 const CARD = { w: 330, h: 300, cols: 3, gapX: 70, gapY: 50, top: 170 };
-const GEAR = { x: 1510, y: 835, r: 50 };
 
 export class PickScreen {
-  // opts.onPick(characterId)
+  // opts: { onPick(characterId), onBack() }
   constructor(stage, opts) {
     this.stage = stage;
     this.opts = opts;
     this.bgLayer = new Konva.Layer({ listening: false });
     this.layer = new Konva.Layer();
     stage.add(this.bgLayer, this.layer);
-    this.bgLayer.add(new Konva.Image({ image: getImage(UI.background), width: 1600, height: 900 }));
+    this.bgLayer.add(...backgroundTiles(getImage(UI.background)));
     this.busy = false;
     this.timer = null;
 
     const totalW = CARD.cols * CARD.w + (CARD.cols - 1) * CARD.gapX;
-    const left = (1600 - totalW) / 2;
+    const left = (view.W - totalW) / 2;
     CHARACTERS.forEach((c, i) => {
       const col = i % CARD.cols, row = Math.floor(i / CARD.cols);
       this.addCard(c, left + col * (CARD.w + CARD.gapX) + CARD.w / 2, CARD.top + row * (CARD.h + CARD.gapY) + CARD.h / 2);
     });
-    addGear(stage, this.layer, GEAR, this.layer, {
+    roundButton(stage, this.layer, { x: 110, y: 110, r: 68 }, UI.back, () => {
+      if (this.busy) return;
+      play('pop');
+      if (opts.onBack) opts.onBack();
+    });
+    addGear(stage, this.layer, { x: view.W - 90, y: 835, r: 50 }, this.layer, {
       onOpen: () => { this.busy = true; },
       onClose: () => { this.busy = false; },
     });

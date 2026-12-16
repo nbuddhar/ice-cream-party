@@ -47,6 +47,8 @@ export const UI = {
   again: 'assets/ui/again.svg',
   people: 'assets/ui/people.svg',
   gear: 'assets/ui/gear.svg',
+  play: 'assets/ui/play.svg',
+  gallery: 'assets/ui/gallery.svg',
 };
 
 // The family. favorite = scoop flavour that makes them extra happy.
