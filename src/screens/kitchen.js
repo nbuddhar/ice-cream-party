@@ -1,27 +1,33 @@
-// Main "make & decorate" screen (M1): category tabs, item tray, the ice cream,
-// trash, undo and start over. Customer, sauce, sprinkles and sounds come later.
-import { CATEGORIES, UI, byCategory } from '../catalog.js';
+// Main "make & decorate" screen: category tabs, item tray, the ice cream, scooping station,
+// finger-drawn sauce, sprinkle shaker, topping edit bubbles, trash, undo and start over.
+import { CATEGORIES, UI, TOOLS, byCategory } from '../catalog.js';
 import { getImage } from '../game/images.js';
 import { Tray } from '../game/tray.js';
 import { ScoopStation } from '../game/scoopstation.js';
 import { UndoStack } from '../game/undo.js';
 import { trackPointer } from '../game/drag.js';
 import { wiggle, bounce, fallAway, suckInto, popIn, squash } from '../game/fx.js';
+import { play } from '../audio/sfx.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
-  addLayer, addItem, moveItem, removeItem, landingPoint, randomSpot, MAX_SCOOPS, MAX_ITEMS,
+  addLayer, addItem, moveItem, removeItem, scaleItem, rotateItem, landingPoint, randomSpot,
+  addSauceStroke, saucePointCount, addSprinkles, isOnIceCream, makeSauceNode, makeSprinkleNode,
+  MAX_SCOOPS, MAX_ITEMS, MAX_SAUCE_POINTS, MAX_SPRINKLES,
 } from '../game/icecream.js';
 
 // Layout in design space (1600 x 900)
 const L = {
   ice: { x: 640, bottom: 800, maxH: 700 },
   tray: { x: 1120, y: 40, width: 336, height: 820, cols: 2, cell: 146, pad: 14 },
-  tabs: { x: 1530, ys: [300, 450, 600], size: 116 },
+  tabs: { x: 1530, ys: [150, 300, 450, 600, 750], size: 116 },
   undo: { x: 110, y: 160, r: 68 },
   restart: { x: 110, y: 330, r: 56 },
   trash: { x: 1010, y: 790, r: 70 },
+  drawPad: { x: 190, y: 80, width: 910, height: 800 }, // where touches draw sauce / shake sprinkles
 };
 const GHOST_LIFT = 50; // dragged items float a bit above the finger so the child can see them
+const TOOL_LIFT = 45;  // sauce / sprinkles come out a bit above the finger, so the finger doesn't hide them
+const TOOL_CATEGORIES = ['sauce', 'sprinkles'];
 
 export class Kitchen {
   constructor(stage) {
@@ -34,6 +40,8 @@ export class Kitchen {
 
     this.state = newCreation();
     this.undo = new UndoStack();
+    this.tool = null;     // the picked sauce or sprinkles while their tab is open
+    this.selected = null; // uid of the topping showing edit bubbles
 
     this.ice = new IceCreamView(this.layer, L.ice);
     this.ice.onBaseDown = (node, evt) => {
@@ -47,17 +55,32 @@ export class Kitchen {
     this.undoBtn = this.makeButton(L.undo, UI.undo, () => this.doUndo());
     this.makeButton(L.restart, UI.restart, () => this.askRestart());
 
-    // Flavours open the scooping station (tap or drag); everything else is used directly.
+    // Invisible pad over the ice cream that catches drawing touches while a tool is picked.
+    this.drawPad = new Konva.Rect({ ...L.drawPad, fill: 'rgba(0,0,0,0)', visible: false });
+    this.drawPad.on('pointerdown', (e) => this.toolDown(e.evt));
+    this.layer.add(this.drawPad);
+
     this.tray = new Tray(this.layer, L.tray, {
-      onTap: (def) => (def.category === 'scoops' ? this.openStation(def) : this.useItem(def)),
-      onDragStart: (def, p) => (def.category === 'scoops' ? this.openStation(def) : this.ghostStart(def, p)),
-      onDragMove: (p) => this.ghostMove(p),
-      onDragEnd: (p, cancelled) => this.ghostEnd(p, cancelled),
+      onTap: (def) => this.trayTap(def),
+      onDragStart: (def, p) => this.trayDragStart(def, p),
+      onDragMove: (p) => (this.stroke ? this.toolMove(p) : this.ghostMove(p)),
+      onDragEnd: (p, cancelled) => (this.stroke ? this.toolEnd(cancelled) : this.ghostEnd(p, cancelled)),
     });
     this.station = new ScoopStation(this.stage, this.layer, L.tray, {
       onBack: () => this.closeStation(),
       onDropScoop: (def, p) => this.dropScoop(def, p),
     }, (cfg, icon, onTap, parent) => this.makeButton(cfg, icon, onTap, parent));
+
+    this.bubbles = new Konva.Group();
+    this.topLayer.add(this.bubbles);
+    // Touching anywhere except the selected topping or its bubbles closes the bubbles.
+    stage.on('pointerdown', (e) => {
+      if (!this.selected) return;
+      if (e.target.findAncestor && e.target.findAncestor((n) => n === this.bubbles)) return;
+      if (e.target.id && e.target.id() === this.selected) return;
+      this.deselect();
+    });
+
     this.makeTabs();
     this.selectCategory('scoops');
     this.refresh();
@@ -80,11 +103,64 @@ export class Kitchen {
     if (this.station && this.station.isOpen && (this.station.mode === 'scoop') !== holdsScoops(this.state)) {
       this.closeStation();
     }
+    this.showBubbles();
+  }
+
+  doUndo() {
+    const prev = this.undo.pop();
+    if (!prev) { wiggle(this.undoBtn); return; }
+    play('undo');
+    this.state = prev;
+    this.refresh();
+  }
+
+  // ------------------------------------------------------------ tray
+
+  trayTap(def) {
+    if (def.category === 'scoops') { this.openStation(def); return; }
+    if (TOOL_CATEGORIES.includes(def.category)) { this.pickTool(def); return; }
+    this.useItem(def);
+  }
+
+  trayDragStart(def, p) {
+    if (def.category === 'scoops') { this.openStation(def); return; }
+    if (TOOL_CATEGORIES.includes(def.category)) { this.pickTool(def); this.toolStart(p); return; }
+    this.ghostStart(def, p);
+  }
+
+  // Tap on a tray item (or a successful drop of one).
+  useItem(def, spot) {
+    if (def.category === 'bases') {
+      if (def.id === this.state.base) { wiggle(this.ice.group); return true; }
+      play('squish');
+      this.commit((s) => setBase(s, def.id), 'base');
+      return true;
+    }
+    if (def.category === 'scoops') {
+      if (!holdsScoops(this.state)) {
+        const ls = this.state.popsicle.layers;
+        if (ls.length && ls[ls.length - 1] === def.id) { wiggle(this.ice.group); return true; } // already on top
+        play('dunk');
+        this.commit((s) => { addLayer(s, def.id); }, 'base');
+        return true;
+      }
+      if (this.state.scoops.length >= MAX_SCOOPS) { wiggle(this.ice.group); return false; }
+      const x = spot ? spot.x : tapScoopX(this.state);
+      play('plop');
+      this.commit((s) => addScoop(s, def.id, x), 'scoop');
+      return true;
+    }
+    if (this.state.items.length >= MAX_ITEMS) { wiggle(this.ice.group); return false; }
+    const p = spot || randomSpot(this.state);
+    play('pop');
+    this.commit((s) => addItem(s, def.id, p.x, p.y), 'item');
+    return true;
   }
 
   // ------------------------------------------------------------ scooping station
 
   openStation(def) {
+    play('pop');
     this.tray.group.visible(false);
     this.station.open(def, holdsScoops(this.state) ? 'scoop' : 'dip');
     if (this.station.mode === 'dip') {
@@ -142,36 +218,160 @@ export class Kitchen {
     });
   }
 
-  doUndo() {
-    const prev = this.undo.pop();
-    if (!prev) { wiggle(this.undoBtn); return; }
-    this.state = prev;
-    this.refresh();
+  // ------------------------------------------------------------ sauce & sprinkles (draw mode)
+
+  pickTool(def) {
+    play('tap');
+    this.tool = def;
+    this.tray.show(byCategory(def.category), def.id);
   }
 
-  // Tap on a tray item (or a successful drop of one).
-  useItem(def, spot) {
-    if (def.category === 'bases') {
-      if (def.id === this.state.base) { wiggle(this.ice.group); return true; }
-      this.commit((s) => setBase(s, def.id), 'base');
-      return true;
+  setDrawMode(on) {
+    this.drawPad.visible(on);
+    if (on) { this.drawPad.moveToTop(); this.deselect(); }
+    this.layer.draw();
+  }
+
+  toolDown(evt) {
+    if (!this.tool) return;
+    trackPointer(this.stage, evt, {
+      onMove: (p) => this.toolMove(p),
+      onEnd: (p, start, moved, cancelled) => this.toolEnd(cancelled),
+    });
+    const r = this.stage.container().getBoundingClientRect();
+    this.toolStart({
+      x: (evt.clientX - r.left - this.stage.x()) / this.stage.scaleX(),
+      y: (evt.clientY - r.top - this.stage.y()) / this.stage.scaleY(),
+    });
+  }
+
+  // The bottle or shaker shown under the finger, upside down, pouring.
+  makeToolGhost(def) {
+    const sauce = def.category === 'sauce';
+    const cfg = sauce ? TOOLS.bottle : TOOLS.shaker, spot = sauce ? cfg.tip : cfg.holes;
+    return new Konva.Image({
+      image: getImage(def.image), width: cfg.size, height: cfg.size,
+      offsetX: spot.x * cfg.size, offsetY: spot.y * cfg.size, rotation: sauce ? 180 : 160, listening: false,
+    });
+  }
+
+  toolStart(p) {
+    const def = this.tool;
+    const q = { x: p.x, y: p.y - TOOL_LIFT };
+    this.toolGhost = this.makeToolGhost(def);
+    this.toolGhost.position(q);
+    this.topLayer.add(this.toolGhost);
+    if (def.category === 'sauce') {
+      const full = saucePointCount(this.state) >= MAX_SAUCE_POINTS;
+      const l = this.ice.toLocal(q);
+      this.stroke = { def, full, points: [l.x, l.y], node: makeSauceNode(def.id, [l.x, l.y]) };
+      this.ice.coatG.add(this.stroke.node);
+      if (full) wiggle(this.toolGhost); else play('squish');
+    } else {
+      this.stroke = { def, pieces: [], last: q, node: null };
+      this.stroke.node = makeSprinkleNode(this.stroke.pieces);
+      this.ice.coatG.add(this.stroke.node);
+      this.shake(q, 14);
     }
-    if (def.category === 'scoops') {
-      if (!holdsScoops(this.state)) {
-        const L = this.state.popsicle.layers;
-        if (L.length && L[L.length - 1] === def.id) { wiggle(this.ice.group); return true; } // already on top
-        this.commit((s) => { addLayer(s, def.id); }, 'base');
-        return true;
-      }
-      if (this.state.scoops.length >= MAX_SCOOPS) { wiggle(this.ice.group); return false; }
-      const x = spot ? spot.x : tapScoopX(this.state);
-      this.commit((s) => addScoop(s, def.id, x), 'scoop');
-      return true;
+    this.layer.batchDraw();
+  }
+
+  toolMove(p) {
+    const st = this.stroke;
+    if (!st) return;
+    const q = { x: p.x, y: p.y - TOOL_LIFT };
+    this.toolGhost.position(q);
+    if (st.def.category === 'sauce') {
+      if (st.full) return;
+      const l = this.ice.toLocal(q);
+      const n = st.points.length;
+      if (Math.hypot(l.x - st.points[n - 2], l.y - st.points[n - 1]) < 6) return;
+      st.points.push(l.x, l.y);
+      if (saucePointCount(this.state) + st.points.length / 2 >= MAX_SAUCE_POINTS) st.full = true;
+      st.node.children.forEach((line) => line.points(st.points));
+      play('squish', 160);
+    } else {
+      if (Math.hypot(q.x - st.last.x, q.y - st.last.y) < 22) return;
+      st.last = q;
+      this.shake(q, 5);
     }
-    if (this.state.items.length >= MAX_ITEMS) { wiggle(this.ice.group); return false; }
-    const p = spot || randomSpot(this.state);
-    this.commit((s) => addItem(s, def.id, p.x, p.y), 'item');
-    return true;
+    this.layer.batchDraw();
+  }
+
+  // Scatter sprinkle pieces around design point q (only pieces that land on the ice cream are kept).
+  shake(q, count) {
+    const st = this.stroke, def = st.def;
+    const k = this.ice.scale(), c = this.ice.toLocal(q), spread = 42 / k;
+    for (let i = 0; i < count; i++) {
+      if (this.state.sprinkles.length + st.pieces.length >= MAX_SPRINKLES) break;
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
+      const piece = {
+        id: def.id, c: def.colors[Math.floor(Math.random() * def.colors.length)],
+        x: Math.round(c.x + Math.cos(a) * r), y: Math.round(c.y + Math.sin(a) * r), r: Math.round(Math.random() * 180),
+      };
+      if (isOnIceCream(this.state, piece)) st.pieces.push(piece);
+    }
+    play('rattle', 110);
+    bounce(this.toolGhost, 1.08);
+  }
+
+  toolEnd(cancelled) {
+    const st = this.stroke;
+    this.stroke = null;
+    if (this.toolGhost) { this.toolGhost.destroy(); this.toolGhost = null; }
+    if (!st) return;
+    if (cancelled) { this.refresh(); return; }
+    if (st.def.category === 'sauce') {
+      if (st.points.length >= 2) this.commit((s) => addSauceStroke(s, st.def.id, st.points));
+    } else if (st.pieces.length) {
+      this.commit((s) => addSprinkles(s, st.pieces));
+    } else {
+      this.refresh();
+    }
+  }
+
+  // ------------------------------------------------------------ topping edit bubbles
+
+  select(uid) {
+    play('pop');
+    this.selected = uid;
+    this.showBubbles();
+  }
+
+  deselect() {
+    if (!this.selected) return;
+    this.selected = null;
+    this.bubbles.destroyChildren();
+    this.topLayer.draw();
+  }
+
+  showBubbles() {
+    this.bubbles.destroyChildren();
+    const it = this.selected && this.state.items.find((o) => o.uid === this.selected);
+    if (!it) { this.selected = null; this.topLayer.draw(); return; }
+    const node = this.ice.itemG.findOne('#' + it.uid);
+    const k = this.ice.fitTarget().k;
+    const c = this.ice.toDesignAt({ x: it.x, y: it.y });
+    const rad = (node ? Math.max(node.width(), node.height()) / 2 : 50) * k + 16;
+    this.bubbles.add(new Konva.Circle({
+      x: c.x, y: c.y, radius: rad, stroke: '#ffffff', strokeWidth: 7, dash: [16, 12], listening: false,
+      shadowColor: '#a0406a', shadowOpacity: 0.3, shadowBlur: 8,
+    }));
+    const R = rad + 62;
+    const spots = [
+      { a: -45, icon: UI.plus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1.2)); } },
+      { a: -135, icon: UI.minus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1 / 1.2)); } },
+      { a: 45, icon: UI.rotate, act: () => { play('tap'); this.commit((s) => rotateItem(s, it.uid, 30)); } },
+      { a: 135, icon: UI.trash, act: () => { play('whoosh'); this.selected = null; this.commit((s) => removeItem(s, it.uid)); } },
+    ];
+    for (const sp of spots) {
+      const rad2 = (sp.a * Math.PI) / 180;
+      const x = Math.min(1560, Math.max(60, c.x + Math.cos(rad2) * R));
+      const y = Math.min(850, Math.max(60, c.y + Math.sin(rad2) * R));
+      const b = this.makeButton({ x, y, r: 50 }, sp.icon, sp.act, this.bubbles);
+      popIn(b);
+    }
+    this.topLayer.draw();
   }
 
   // ------------------------------------------------------------ dragging from the tray
@@ -204,12 +404,12 @@ export class Kitchen {
       if (def.category === 'toppings') {
         const spot = landingPoint(this.state, this.ice.toLocal(dp));
         ok = !!spot && this.useItem(def, spot);
-      } else if (this.ice.isNear(this.state, dp, def.category === 'scoops' ? 160 : 120)) {
-        ok = this.useItem(def, def.category === 'scoops' ? this.ice.toLocal(dp) : null);
+      } else if (this.ice.isNear(this.state, dp, 120)) {
+        ok = this.useItem(def, null);
       }
     }
     if (ok) g.destroy();
-    else fallAway(g);
+    else { play('boing'); fallAway(g); }
   }
 
   // ------------------------------------------------------------ dragging placed things
@@ -229,6 +429,7 @@ export class Kitchen {
       onMove: (p, start, moved) => {
         if (!moved) return;
         if (!grab) {
+          this.bubbles.destroyChildren(); // hidden while dragging, back after
           node.moveToTop();
           const l = this.ice.toLocal(start);
           grab = { dx: node.x() - l.x, dy: node.y() - l.y };
@@ -239,9 +440,10 @@ export class Kitchen {
       },
       onEnd: (p, start, moved, cancelled) => {
         this.setTrashHot(false);
-        if (!moved) { wiggle(node); return; }
+        if (!moved) { wiggle(node); if (this.selected !== uid) this.select(uid); return; }
         if (cancelled) { this.refresh(); return; }
         if (this.overTrash(p)) {
+          play('whoosh');
           suckInto(this.detach(node), L.trash.x, L.trash.y);
           this.commit((s) => removeItem(s, uid));
           bounce(this.trash);
@@ -249,8 +451,10 @@ export class Kitchen {
         }
         const spot = landingPoint(this.state, node.position());
         if (spot) {
+          play('tap');
           this.commit((s) => moveItem(s, uid, spot.x, spot.y));
         } else {
+          play('boing');
           fallAway(this.detach(node));
           this.commit((s) => removeItem(s, uid));
         }
@@ -282,13 +486,16 @@ export class Kitchen {
         const half = node.width() / 2;
         node.setAttrs({ offsetX: half, offsetY: half, x: node.x() + half, y: node.y() + half });
         if (this.overTrash(p)) {
+          play('whoosh');
           suckInto(this.detach(node), L.trash.x, L.trash.y);
           this.commit((s) => removeScoop(s, uid));
           bounce(this.trash);
         } else if (this.ice.isNear(this.state, this.ice.toDesign(node.position()), 120)) {
           const x = node.x();
+          play('plop');
           this.commit((s) => { moveScoop(s, uid, x); return uid; }, 'scoop');
         } else {
+          play('boing');
           fallAway(this.detach(node));
           this.commit((s) => removeScoop(s, uid));
         }
@@ -339,7 +546,7 @@ export class Kitchen {
       g.add(bg, new Konva.Image({ image: getImage(cat.icon), x: -s / 2, y: -s / 2, width: s, height: s }));
       g.on('pointerdown', (e) => {
         const ok = trackPointer(this.stage, e.evt, {
-          onEnd: (p, start, moved, cancelled) => { if (!cancelled) this.selectCategory(cat.id); },
+          onEnd: (p, start, moved, cancelled) => { if (!cancelled) { play('tap'); this.selectCategory(cat.id); } },
         });
         if (ok) bounce(g);
       });
@@ -355,11 +562,16 @@ export class Kitchen {
       const on = t.id === id;
       t.bg.setAttrs({ fill: on ? '#ffffff' : 'rgba(255,255,255,0.5)', shadowOpacity: on ? 0.25 : 0 });
     }
-    this.tray.show(byCategory(id), id === 'bases' ? this.state.base : null);
+    const items = byCategory(id);
+    // Sauce and sprinkles tabs turn on draw mode, with the first one already picked.
+    this.tool = TOOL_CATEGORIES.includes(id) ? items[0] : null;
+    this.setDrawMode(!!this.tool);
+    this.tray.show(items, id === 'bases' ? this.state.base : this.tool ? this.tool.id : null);
   }
 
   askRestart() {
     if (isEmpty(this.state)) { wiggle(this.ice.group); return; }
+    this.deselect();
     const overlay = new Konva.Group();
     const close = () => { overlay.destroy(); this.topLayer.draw(); };
     const dim = new Konva.Rect({ width: 1600, height: 900, fill: 'rgba(90,40,70,0.45)' });
@@ -370,6 +582,7 @@ export class Kitchen {
     this.topLayer.add(overlay);
     this.makeButton({ x: 620, y: 610, r: 110 }, UI.yes, () => {
       close();
+      play('whoosh');
       this.commit((s2) => Object.assign(s2, newCreation()), 'base');
     }, overlay);
     this.makeButton({ x: 980, y: 610, r: 110 }, UI.no, close, overlay);

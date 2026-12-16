@@ -24,14 +24,43 @@ export function newCreation() {
     base: 'cone',
     scoops: [],              // [{ uid, id, x, y }] x,y = the point the scoop rests on; drawn bottom-first
     popsicle: { layers: [] }, // flavour ids, bottom to top, used when the base is the stick
-    sauceStrokes: [],        // M2
+    sauceStrokes: [],        // [{ id, points: [x, y, x, y, ...] }] finger-drawn sauce
+    sprinkles: [],           // [{ id, c, x, y, r }] one entry per sprinkle piece (c = colour)
     items: [],               // [{ uid, id, x, y, scale, rotation }] back to front
   };
 }
 
+export const MAX_SAUCE_POINTS = 6000; // all strokes together; keeps older phones smooth
+export const MAX_SPRINKLES = 1200;
+
 export const holdsScoops = (s) => byId(s.base).holdsScoops !== false;
 export const isEmpty = (s) =>
-  s.base === 'cone' && !s.scoops.length && !s.items.length && !s.popsicle.layers.length;
+  s.base === 'cone' && !s.scoops.length && !s.items.length && !s.popsicle.layers.length &&
+  !s.sauceStrokes.length && !s.sprinkles.length;
+
+export const saucePointCount = (s) => s.sauceStrokes.reduce((n, st) => n + st.points.length / 2, 0);
+
+export function addSauceStroke(s, id, points) {
+  s.sauceStrokes.push({ id, points: points.map((v) => Math.round(v)) });
+}
+
+export function addSprinkles(s, pieces) {
+  const room = MAX_SPRINKLES - s.sprinkles.length;
+  if (room > 0) s.sprinkles.push(...pieces.slice(0, room));
+}
+
+// Is a local point on the ice cream? (sprinkles that miss are not kept)
+export const isOnIceCream = (s, p) => nearestInside(s, p).d === 0;
+
+export function scaleItem(s, uid, factor) {
+  const it = s.items.find((o) => o.uid === uid);
+  if (it) it.scale = clamp(Math.round(it.scale * factor * 100) / 100, 0.5, 2.5);
+}
+
+export function rotateItem(s, uid, deg) {
+  const it = s.items.find((o) => o.uid === uid);
+  if (it) it.rotation = (it.rotation + deg) % 360;
+}
 
 export function setBase(s, id) {
   s.base = id;
@@ -241,6 +270,35 @@ export function bounds(s) {
 
 // ---------------------------------------------------------------- drawing
 
+// A sauce stroke: a thick rounded line with a lighter shiny streak along it.
+export function makeSauceNode(id, points) {
+  const def = byId(id);
+  const pts = points.length === 2 ? [...points, points[0] + 0.5, points[1] + 0.5] : points; // a dot
+  const g = new Konva.Group({ listening: false });
+  const common = { points: pts, lineCap: 'round', lineJoin: 'round', tension: 0.35, listening: false };
+  g.add(new Konva.Line({ ...common, stroke: def.color, strokeWidth: def.width }));
+  g.add(new Konva.Line({ ...common, stroke: def.shine, strokeWidth: def.width * 0.25, opacity: 0.8, x: -def.width * 0.15, y: -def.width * 0.2 }));
+  return g;
+}
+
+// All sprinkle pieces drawn by one shape (much faster than one node per piece).
+export function makeSprinkleNode(pieces) {
+  return new Konva.Shape({
+    listening: false,
+    sceneFunc(ctx) {
+      for (const p of pieces) {
+        const def = byId(p.id), w = def.pieceSize;
+        const img = getTinted(def.piece, p.c, w);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.r * Math.PI) / 180);
+        ctx.drawImage(img, -w / 2, -w / 2, w, w);
+        ctx.restore();
+      }
+    },
+  });
+}
+
 export class IceCreamView {
   // cfg: { x, bottom, maxH } in design space: centre line, where the base's bottom sits,
   // and the tallest the ice cream may be before it is shrunk to fit.
@@ -252,8 +310,11 @@ export class IceCreamView {
     this.group = new Konva.Group({ x: cfg.x, y: cfg.bottom - 240 });
     this.baseG = new Konva.Group();
     this.scoopG = new Konva.Group();
+    // Sauce and sprinkles: 'source-atop' paints only where something is already drawn
+    // (the base and scoops), so they can never smear onto the background.
+    this.coatG = new Konva.Group({ globalCompositeOperation: 'source-atop', listening: false });
     this.itemG = new Konva.Group();
-    this.group.add(this.baseG, this.scoopG, this.itemG);
+    this.group.add(this.baseG, this.scoopG, this.coatG, this.itemG);
     layer.add(this.shadow, this.group);
     this.onBaseDown = null;   // (node, evt)
     this.onScoopDown = null;  // (uid, node, evt)
@@ -277,6 +338,7 @@ export class IceCreamView {
   render(s, anim = null, uid = null) {
     this.baseG.destroyChildren();
     this.scoopG.destroyChildren();
+    this.coatG.destroyChildren();
     this.itemG.destroyChildren();
 
     // Base
@@ -322,12 +384,16 @@ export class IceCreamView {
       this.scoopG.add(n);
     }
 
+    // Sauce, then sprinkles on top of it
+    for (const st of s.sauceStrokes) this.coatG.add(makeSauceNode(st.id, st.points));
+    if (s.sprinkles.length) this.coatG.add(makeSprinkleNode(s.sprinkles));
+
     // Toppings
     for (const it of s.items) {
       const def = byId(it.id), img = getImage(def.image);
       const w = def.size * it.scale, h = (w * img.height) / img.width;
       const n = new Konva.Image({
-        image: img, x: it.x, y: it.y, width: w, height: h, offsetX: w / 2, offsetY: h / 2, rotation: it.rotation,
+        id: it.uid, image: img, x: it.x, y: it.y, width: w, height: h, offsetX: w / 2, offsetY: h / 2, rotation: it.rotation,
       });
       n.on('pointerdown', (e) => this.onItemDown && this.onItemDown(it.uid, n, e.evt));
       this.itemG.add(n);
@@ -341,6 +407,15 @@ export class IceCreamView {
     this.fit(s);
     // Draw now (not on the next frame) so a very quick next tap hits the new shapes.
     this.group.getLayer().draw();
+  }
+
+  // Size and position the ice cream is settling to (it may still be animating there).
+  fitTarget() { return this.target || { k: this.group.scaleX(), y: this.group.y() }; }
+
+  // Where a local point will be on screen once the ice cream has settled.
+  toDesignAt(p) {
+    const t = this.fitTarget();
+    return { x: this.cfg.x + p.x * t.k, y: t.y + p.y * t.k };
   }
 
   // Middle of the base's topping area (for the popsicle: the middle of its body), in design space.
@@ -360,6 +435,7 @@ export class IceCreamView {
     const b = bounds(s);
     const k = Math.min(1, this.cfg.maxH / (b.bottom - b.top));
     const y = this.cfg.bottom - b.bottom * k;
+    this.target = { k, y };
     if (this.fitTween) { this.fitTween.destroy(); this.fitTween = null; }
     if (!this.fitted) {
       this.group.setAttrs({ scaleX: k, scaleY: k, y });

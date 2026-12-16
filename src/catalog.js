@@ -27,6 +27,8 @@ const SCOOP_SHAPE = { seat: { bottom: 0.66 }, scoopHit: { cx: 0.5, cy: 0.42, r: 
 export const CATEGORIES = [
   { id: 'bases',    icon: 'assets/ui/cat-base.svg' },
   { id: 'scoops',   icon: 'assets/ui/cat-flavor.svg' },
+  { id: 'sauce',    icon: 'assets/ui/cat-sauce.svg' },
+  { id: 'sprinkles', icon: 'assets/ui/cat-sprinkles.svg' },
   { id: 'toppings', icon: 'assets/ui/cat-toppings.svg' },
 ];
 
@@ -38,6 +40,9 @@ export const UI = {
   no: 'assets/ui/no.svg',
   background: 'assets/ui/kitchen-bg.svg',
   back: 'assets/ui/back.svg',
+  plus: 'assets/ui/plus.svg',
+  minus: 'assets/ui/minus.svg',
+  rotate: 'assets/ui/rotate.svg',
 };
 
 // Tools for the scooping mini-game. Fractions are of the picture's width/height.
@@ -56,6 +61,10 @@ export const TOOLS = {
     ball: 0.62,                  // full scoop ball width, as a fraction of the scooper size
   },
   swipesForScoop: 3,             // back-and-forth strokes needed to fill the scooper
+  // While drawing sauce / shaking sprinkles, the bottle or shaker follows the finger,
+  // turned upside down. tip/holes = where the sauce or sprinkles come out (in the upright picture).
+  bottle: { size: 170, tip: { x: 0.5, y: 0.06 } },
+  shaker: { size: 170, holes: { x: 0.5, y: 0.2 } },
 };
 
 export const CATALOG = [
@@ -76,6 +85,20 @@ export const CATALOG = [
   { id: 'mint',       category: 'scoops', image: 'assets/scoops/mint.svg',       size: 300, voice: 'mint',       color: '#9ef0cf', ...SCOOP_SHAPE },
   { id: 'blueberry',  category: 'scoops', image: 'assets/scoops/blueberry.svg',  size: 300, voice: 'blueberry',  color: '#9db7ff', ...SCOOP_SHAPE },
   { id: 'mango',      category: 'scoops', image: 'assets/scoops/mango.svg',      size: 300, voice: 'mango',      color: '#ffc94d', ...SCOOP_SHAPE },
+
+  // ---- sauce (drawn with a finger; only shows on top of the ice cream) ----
+  //   color = sauce colour, shine = lighter streak on top, width = line thickness
+  { id: 'choc-sauce',       category: 'sauce', image: 'assets/sauces/chocolate.svg',  voice: 'chocolate_sauce',  color: '#5a2f17', shine: '#9c6440', width: 30 },
+  { id: 'strawberry-sauce', category: 'sauce', image: 'assets/sauces/strawberry.svg', voice: 'strawberry_sauce', color: '#f0386a', shine: '#ff8fae', width: 30 },
+  { id: 'caramel-sauce',    category: 'sauce', image: 'assets/sauces/caramel.svg',    voice: 'caramel',          color: '#d98b2b', shine: '#f7c27a', width: 30 },
+
+  // ---- sprinkles (shaken on; pieces are white pictures tinted with these colours) ----
+  { id: 'rainbow-sprinkles', category: 'sprinkles', image: 'assets/sprinkles/rainbow.svg', voice: 'sprinkles',
+    piece: 'assets/sprinkles/piece-rod.svg', pieceSize: 28, colors: ['#ff5a6e', '#ffb21c', '#ffe14d', '#5fd17a', '#5aa9ff', '#b07cff'] },
+  { id: 'choc-sprinkles',    category: 'sprinkles', image: 'assets/sprinkles/chocolate.svg', voice: 'chocolate_sprinkles',
+    piece: 'assets/sprinkles/piece-rod.svg', pieceSize: 28, colors: ['#6e3d1e', '#8a5230', '#4e2a12', '#a5693c'] },
+  { id: 'star-sprinkles',    category: 'sprinkles', image: 'assets/sprinkles/stars.svg', voice: 'stars',
+    piece: 'assets/sprinkles/piece-star.svg', pieceSize: 30, colors: ['#ffd84d', '#ff7fb2', '#ffffff', '#8fd3ff'] },
 
   // ---- toppings ----
   { id: 'cherry',           category: 'toppings', image: 'assets/toppings/cherry.svg',           size: 90,  voice: 'cherry' },

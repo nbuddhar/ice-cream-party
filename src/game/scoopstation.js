@@ -6,6 +6,7 @@ import { TOOLS, UI } from '../catalog.js';
 import { getImage, getTinted } from './images.js';
 import { trackPointer } from './drag.js';
 import { bounce, popIn, squash, wiggle } from './fx.js';
+import { play } from '../audio/sfx.js';
 
 const MIN_STROKE = 50; // design px the bowl must travel one way for a stroke to count
 
@@ -107,7 +108,8 @@ export class ScoopStation {
     if (this.full || travel < MIN_STROKE) return;
     this.setProgress(this.progress + 1);
     squash(this.tubG);
-    if (this.full) { this.sparkle(); bounce(this.scooper, 1.12); }
+    play('scrape');
+    if (this.full) { this.sparkle(); bounce(this.scooper, 1.12); play('sparkle'); }
   }
 
   sparkle() {
