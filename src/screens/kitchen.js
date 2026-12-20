@@ -360,10 +360,50 @@ export class Kitchen {
     this.nudge = setInterval(() => bounce(this.ice.group, 1.06), 3200); // "tap me" until the first bite
     bounce(this.ice.group, 1.06);
     this.layer.draw();
+    // a milkshake with nothing on top: straight to the straw
+    const s = this.state;
+    if (byId(s.base).straw && !s.scoops.length && !s.items.length) this.startSipping();
+  }
+
+  // Milkshake: the ice cream on top is eaten; now a straw pops in and every tap is a sip.
+  startSipping() {
+    if (this.phase !== 'eating' || this.sipping) return;
+    const def = byId(this.state.base);
+    this.sipping = { left: def.sips || 4, total: def.sips || 4 };
+    this.eating.stop();
+    this.ice.shake.straw = true;
+    this.ice.render({ ...this.state, scoops: [], items: [], sauceStrokes: [], sprinkles: [] });
+    const straw = this.ice.baseG.findOne('.straw');
+    if (straw) popIn(straw);
+    play('pop');
+    // the tap pad now covers the glass and the straw
+    const r = this.ice.baseG.getClientRect({ relativeTo: this.layer });
+    this.bitePad.setAttrs({ x: r.x - 30, y: r.y - 30, width: r.width + 60, height: r.height + 60 });
+    this.bitePad.moveToTop();
+    clearInterval(this.nudge);
+    this.nudge = setInterval(() => bounce(this.ice.group, 1.06), 3200);
+    this.layer.draw();
+  }
+
+  takeSip() {
+    const sp = this.sipping;
+    if (sp.left <= 0) return;
+    this.biteBusy = true;
+    setTimeout(() => { this.biteBusy = false; }, 600);
+    clearInterval(this.nudge);
+    sp.left -= 1;
+    this.ice.setShake(sp.left / sp.total);
+    play('slurp');
+    squash(this.ice.group);
+    this.customer.chew(sp.left === sp.total - 1);
+    if (sp.left % 2 === 0) this.customer.addMess(this.ice.shake.color); // a milkshake moustache
+    if (sp.left <= 0) setTimeout(() => this.finishEating(), 900);
   }
 
   takeBite() {
-    if (this.phase !== 'eating' || this.biteBusy || this.eating.done) return;
+    if (this.phase !== 'eating' || this.biteBusy) return;
+    if (this.sipping) { this.takeSip(); return; }
+    if (this.eating.done) return;
     this.biteBusy = true;
     setTimeout(() => { this.biteBusy = false; }, 380);
     clearInterval(this.nudge);
@@ -377,7 +417,10 @@ export class Kitchen {
     this.customer.chew(this.eating.count % 2 === 1 && !this.eating.done);
     this.customer.addMess(this.messColor(this.eating.count));
     this.layer.draw();
-    if (this.eating.done) setTimeout(() => this.finishEating(), 800);
+    if (this.eating.done) {
+      if (byId(this.state.base).straw) setTimeout(() => this.startSipping(), 800); // milkshake: now the straw
+      else setTimeout(() => this.finishEating(), 800);
+    }
   }
 
   // Colour of what the customer is biting into: eating goes from the top down, and now and

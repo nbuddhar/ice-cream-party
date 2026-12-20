@@ -37,7 +37,7 @@ export class Tray {
         x: -cell / 2, y: -cell / 2, width: cell, height: cell, cornerRadius: 34,
         fill: on ? '#ffffff' : 'rgba(255,255,255,0.8)', stroke: on ? '#ff7fb2' : undefined, strokeWidth: on ? 9 : 0,
       }));
-      const img = getImage(def.image);
+      const img = getImage(def.icon || def.image);
       const s = cell * 0.78, h = (s * img.height) / img.width;
       g.add(new Konva.Image({ image: img, x: -s / 2, y: -h / 2, width: s, height: h }));
       g.on('pointerdown', (e) => this.down(def, g, e.evt));

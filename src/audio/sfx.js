@@ -118,6 +118,11 @@ const SOUNDS = {
     src.stop(end + 0.02); trem.stop(end + 0.02);
     tone({ t: dur - 0.06, f0: 380, f1: 920, dur: 0.1, peak: 0.22, attack: 0.01 }); // the "schlup" at the end
   },
+  // drinking through a straw: bubbly sucking, then a little gulp
+  slurp: () => {
+    for (let i = 0; i < 6; i++) noise({ t: i * 0.06, dur: 0.07, filter: 'bandpass', f0: 500 + Math.random() * 500, q: 4, peak: 0.35 });
+    tone({ t: 0.38, f0: 260, f1: 140, dur: 0.12, peak: 0.3 });
+  },
   bite: () => {
     for (let i = 0; i < 3; i++) noise({ t: i * 0.028, dur: 0.05, filter: 'lowpass', f0: 1800, peak: 0.16 + Math.random() * 0.1 });
     tone({ f0: 220, f1: 110, dur: 0.08, peak: 0.2 });

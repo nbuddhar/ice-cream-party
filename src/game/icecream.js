@@ -458,6 +458,21 @@ export class IceCreamView {
     this.onItemDown = null;   // (uid, node, evt)
     this.fitted = false;
     this.fitTween = null;
+    this.shake = { level: 1, straw: false }; // milkshake: how full it is, straw shown
+  }
+
+  // Milkshake: show the straw, and let the drink go down to level (0..1) smoothly.
+  setShake(level, straw = true) {
+    this.shake.straw = straw;
+    const from = this.shake.level, t0 = performance.now(), dur = 450;
+    const layer = this.group.getLayer();
+    const step = (now) => {
+      const f = Math.min(1, (now - t0) / dur);
+      this.shake.level = from + (level - from) * f;
+      layer.batchDraw();
+      if (f < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   scale() { return this.group.scaleX(); }
@@ -480,6 +495,20 @@ export class IceCreamView {
     // Base
     const bb = baseBox(s), b = bb.def;
     const box = { x: bb.x, y: bb.y, width: bb.size, height: bb.size };
+    if (b.liquid) {
+      // Milkshake: the drink (in the bottom scoop's colour) and the straw are drawn inside the glass.
+      const low = [...s.scoops].sort((p, q) => q.y - p.y)[0];
+      const color = low ? byId(low.id).color : (this.shake.color || '#fff0c2');
+      this.shake.color = color;
+      const top = bb.y + b.liquidTop * bb.size, bottom = bb.y + b.liquidBottom * bb.size, sh = this.shake;
+      const g = new Konva.Group({
+        listening: false,
+        clipFunc(ctx) { const y = top + (bottom - top) * (1 - sh.level); ctx.rect(bb.x, y, bb.size, bottom - y + 40); },
+      });
+      g.add(new Konva.Image({ image: getTinted(b.liquid, color, bb.size), ...box, listening: false }));
+      this.baseG.add(g);
+      if (sh.straw) this.baseG.add(new Konva.Image({ name: 'straw', image: getImage(b.straw), x: bb.x - bb.size * 0.12, y: bb.y - bb.size * 0.3, width: bb.size, height: bb.size, listening: false }));
+    }
     const baseNode = new Konva.Image({ image: getImage(b.image), ...box });
     baseNode.on('pointerdown', (e) => this.onBaseDown && this.onBaseDown(baseNode, e.evt));
     this.baseG.add(baseNode);

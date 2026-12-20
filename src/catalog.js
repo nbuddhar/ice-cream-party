@@ -18,6 +18,10 @@
 //   tint/shine  (popsicle) white body picture that gets the flavour colour,
 //               and a highlight drawn on top of it
 //   bodyTop/bodyBottom (popsicle) the part that is split into flavour layers
+//   liquid/straw (milkshake) white drink picture that gets the bottom scoop's colour, and the
+//               straw that appears once the ice cream on top is eaten. liquidTop/liquidBottom =
+//               the drink's top and bottom (it goes down from the top with each sip); sips = how many
+//   icon      picture shown in the tray instead of image (optional)
 //   seat      (scoops) bottom = the point it rests on
 //   scoopHit  (scoops) circle used for resting on other scoops and for toppings {cx, cy, r}
 //   upright   (toppings) keep it standing straight (candle, flag)
@@ -101,6 +105,11 @@ export const CATALOG = [
     anchor: { x: 0.5, y: 0.68 }, hit: [0.25, 0.12, 0.75, 0.66], holdsScoops: false,
     tint: 'assets/bases/stick-body.svg', shine: 'assets/bases/stick-shine.svg',
     bodyTop: 0.1, bodyBottom: 0.68 },
+  { id: 'waffle', category: 'bases', image: 'assets/bases/waffle.svg', size: 400, voice: 'waffle',
+    anchor: { x: 0.5, y: 0.6 }, rimWidth: 0.66, hit: [0.15, 0.44, 0.85, 0.86] },
+  { id: 'shake', category: 'bases', image: 'assets/bases/shake-glass.svg', size: 380, voice: 'milkshake',
+    icon: 'assets/bases/shake-icon.svg', anchor: { x: 0.5, y: 0.36 }, rimWidth: 0.56, hit: [0.25, 0.36, 0.75, 0.92],
+    liquid: 'assets/bases/shake-liquid.svg', straw: 'assets/bases/straw.svg', liquidTop: 0.35, liquidBottom: 0.91, sips: 4 },
 
   // ---- scoops ----
   { id: 'vanilla',    category: 'scoops', image: 'assets/scoops/vanilla.svg',    size: 300, voice: 'vanilla',    color: '#fff0c2', ...SCOOP_SHAPE },

@@ -76,7 +76,7 @@ fit();
 window.game = { showTitle, showPick, showGallery, startKitchen, view }; // handy for testing
 
 const pictures = [
-  ...CATALOG.flatMap((item) => [item.image, item.tint, item.piece, item.category === 'bases' && item.shine].filter(Boolean)),
+  ...CATALOG.flatMap((item) => [item.image, item.tint, item.piece, item.icon, item.liquid, item.straw, item.category === 'bases' && item.shine].filter(Boolean)),
   ...CATEGORIES.map((c) => c.icon),
   ...Object.values(UI),
   TOOLS.tub.image, TOOLS.tub.cream, TOOLS.scooper.image,
