@@ -115,9 +115,9 @@ export class Kitchen {
       onDragEnd: (p, cancelled) => (this.stroke ? this.toolEnd(cancelled) : this.ghostEnd(p, cancelled)),
     });
     this.station = new ScoopStation(this.stage, this.layer, L.tray, {
+      onBack: () => this.closeStation(),
       onDropScoop: (def, p) => this.dropScoop(def, p),
-      onFlavour: (def) => say('narrator', def.voice), // says the flavour's name when scooping starts
-    });
+    }, (cfg, icon, onTap, parent) => this.makeButton(cfg, icon, onTap, parent));
 
     this.bubbles = new Konva.Group();
     this.topLayer.add(this.bubbles);
@@ -150,9 +150,9 @@ export class Kitchen {
     this.ice.render(this.state, anim, uid);
     this.undoBtn.opacity(this.undo.canUndo ? 1 : 0.45);
     if (this.category === 'bases') this.tray.show(byCategory('bases'), this.state.base);
-    // Undo can swap the base under the open scooping area: switch it between scooping and dipping.
+    // Undo can swap the base under an open station: close it if it no longer fits.
     if (this.station && this.station.isOpen && (this.station.mode === 'scoop') !== holdsScoops(this.state)) {
-      this.station.setMode(holdsScoops(this.state) ? 'scoop' : 'dip');
+      this.closeStation();
     }
     this.showBubbles();
   }
@@ -170,12 +170,14 @@ export class Kitchen {
 
   trayTap(def) {
     if (!def.eraser) say('narrator', def.voice);
+    if (def.category === 'scoops') { this.openStation(def); return; }
     if (TOOL_CATEGORIES.includes(def.category)) { this.pickTool(def); return; }
     this.useItem(def);
   }
 
   trayDragStart(def, p) {
     if (!def.eraser) say('narrator', def.voice);
+    if (def.category === 'scoops') { this.openStation(def); return; }
     if (TOOL_CATEGORIES.includes(def.category)) { this.pickTool(def); this.toolStart(p); return; }
     this.ghostStart(def, p);
   }
@@ -211,10 +213,10 @@ export class Kitchen {
 
   // ------------------------------------------------------------ scooping station
 
-  // The scoops tab: a top view of the freezer tray (one well per flavour) instead of the tray.
-  openStation() {
+  openStation(def) {
+    play('pop');
     this.tray.group.visible(false);
-    this.station.open(holdsScoops(this.state) ? 'scoop' : 'dip');
+    this.station.open(def, holdsScoops(this.state) ? 'scoop' : 'dip');
     if (this.station.mode === 'dip') {
       // hint: the popsicle leans towards the tub
       const g = this.ice.group, x = L.ice.x;
@@ -250,18 +252,17 @@ export class Kitchen {
       },
       onEnd: (p, start, moved, cancelled) => {
         if (!moved) { wiggle(g); return; }
-        const well = this.station.wellAt(this.ice.baseCenter(this.state), 30);
-        if (cancelled || !well) {
+        if (cancelled || !this.station.inCream(this.ice.baseCenter(this.state), 40)) {
           this.ice.goHome(this.state);
           return;
         }
-        const def = well.def;
+        const def = this.station.def;
         new Konva.Tween({ // dunk: down into the tub and back up, then add the layer
           node: g, duration: 0.18, y: g.y() + 50, easing: Konva.Easings.EaseIn,
           onFinish: () => new Konva.Tween({
             node: g, duration: 0.2, y: g.y() - 50, easing: Konva.Easings.EaseOut,
             onFinish: () => {
-              squash(well.g);
+              squash(this.station.tubG);
               this.useItem(def);
               this.ice.goHome(this.state);
             },
@@ -1070,7 +1071,6 @@ export class Kitchen {
     // Sauce and sprinkles tabs turn on draw mode, with the first one already picked.
     this.tool = TOOL_CATEGORIES.includes(id) ? items[0] : null;
     this.setDrawMode(!!this.tool);
-    if (id === 'scoops') { this.openStation(); return; } // top view of the freezer tray
     this.tray.show(items, id === 'bases' ? this.state.base : this.tool ? this.tool.id : null);
   }
 
