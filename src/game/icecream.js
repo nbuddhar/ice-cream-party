@@ -11,7 +11,7 @@ export const MAX_ITEMS = 80;
 export const SNAP_DIST = 70;  // a topping dropped this close to the edge is pulled onto the ice cream
 const REST_K = 0.55;          // how deeply scoops sink into each other (smaller = more squished together)
 const SCOOP_REACH = 260;      // scoops can't be placed further sideways than this from the middle
-export const SCOOP_SIZES = [0.72, 1, 1.3]; // small, medium, big (the ＋ / − bubbles step through these)
+export const SCOOP_SIZES = [0.72, 1, 1.3, 1.6, 1.9]; // small .. extra big (the ＋ / − bubbles step through these)
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -84,7 +84,7 @@ export function eraseAt(s, p, r, which, apply = true) {
 
 export function scaleItem(s, uid, factor) {
   const it = s.items.find((o) => o.uid === uid);
-  if (it) it.scale = clamp(Math.round(it.scale * factor * 100) / 100, 0.5, 2.5);
+  if (it) it.scale = clamp(Math.round(it.scale * factor * 100) / 100, 0.5, 3.6);
 }
 
 export function rotateItem(s, uid, deg) {
