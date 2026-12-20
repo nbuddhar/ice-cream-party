@@ -23,8 +23,9 @@
 ## 2. Game flow
 
 ```
-Title ──► Pick who to serve ──► Make & decorate ──► Serve ──► Eat & react ──► Photo to gallery ──► (again)
- (big ▶)   (6 family faces)      (main screen)       (drag/bell)  (bites)       (auto)
+Title ──► Pick who to serve ──► Make & decorate ──► Serve ──► Eat & react ──► Napkin ──► (again)
+ (big ▶)   (19 faces, swipe)     (main screen)       (drag/bell)  (bites/sips)  (wipe face)
+                                                     └─ photo to gallery (auto)
 ```
 
 ### 2.1 Title screen
@@ -33,8 +34,8 @@ Title ──► Pick who to serve ──► Make & decorate ──► Serve ─�
 - A 🖼 gallery button.
 
 ### 2.2 Pick a customer
-- Six characters: **Mom, Dad, Brother, Sister, Grandma, Grandpa.**
-- Tap a face, and that character walks up to the counter and says hello.
+- 19 characters: the family (**Mom, Dad, Brother, Sister, Grandma, Grandpa**) and **13 princess-inspired friends** (original drawings that borrow only hair, dress and colours; no film names anywhere, because the site is public).
+- Two rows of cards that slide sideways with a swipe, plus big ‹ › arrow buttons. Tap a face, and that character says hello and comes to the counter.
 - The customer **stays visible while the child makes the ice cream**, reacting now and then ("Ooh, sprinkles!"). This is the Tea Party feeling of a guest who is watching.
 - Each character has a hidden **favorite flavor**. Using it triggers a special extra-happy reaction. It's a nice surprise and is never required.
 
@@ -43,13 +44,13 @@ Layout: landscape. The ice cream sits in the center, the customer on one side, a
 
 | Category (icon tab) | v1 items | Interaction |
 |---|---|---|
-| **Base** | Cup, cone, stick (popsicle) | Tap to choose. It can be swapped any time, and the toppings stay on. |
-| **Flavor / scoops** | Vanilla, chocolate, strawberry, mint, blueberry, mango | Drag a scoop onto the ice cream. Scoops stack, and a dropped scoop gently settles onto the nearest scoop or base. For the **stick**, tapping a flavor colors the popsicle instead (with an optional 2-tone dip). |
-| **Sauce** | Chocolate, strawberry, caramel | **Draw with a finger.** The drizzle is clipped to the ice cream's shape, so it never smears onto the background. |
+| **Base** | Cone, cup, stick (popsicle), Belgian waffle, milkshake glass | Tap to choose. It can be swapped any time, and the toppings stay on. The milkshake's drink takes the colour of the bottom scoop. |
+| **Flavor / scoops** | Vanilla, chocolate, strawberry, mint, blueberry, mango | Tap a flavor, and the tray turns into **one big top-view freezer tray** of it. Scrape the scooper across any part of it three times (each stroke leaves a scoop mark), then drag the full scooper onto the ice cream. Scoops stack and settle. For the **stick**, drag the popsicle into the tray to dip it (up to 4 coloured layers). |
+| **Sauce** | Chocolate, strawberry, caramel, eraser | **Pour:** hold the bottle over the ice cream. A stream lands on the top edge, a pool builds up, and holding still makes drips run down the sides. Clipped to the ice cream's shape. |
 | **Sprinkles** | Rainbow, chocolate, stars | **Shaker:** tap or drag the shaker over the ice cream to scatter sprinkles. |
 | **Toppings** | Cherry, strawberry slice, wafer stick, cookie, gummy bear, marshmallow, chocolate chips, candle, flag, heart candy | Drag from the tray and drop anywhere on the ice cream. If dropped off it, the item bounces and falls away with a "boing". |
 
-**Editing a placed item:** tap it to select. Big bubble buttons appear next to it: **＋ bigger, − smaller, ↻ turn, 🗑 remove.** Dragging moves it, and dragging it onto the trash can deletes it.
+**Editing a placed item:** the bubble buttons pop up by themselves right after placing or moving something, and when it is tapped. Toppings: **＋ bigger, − smaller, ↻ turn, 🗑 remove** (up to 3.6× bigger). Scoops: **＋ − 🗑** with 5 sizes; the scoops above move with it and toppings stay on their scoop. Dragging moves it, and dragging it onto the trash can deletes it.
 
 **Global buttons:** ↶ undo (multi-step) · 🧹 start over (asks with a big ✓/✗ icon pair) · 🔔 serve.
 
@@ -58,9 +59,10 @@ Layout: landscape. The ice cream sits in the center, the customer on one side, a
 - The customer reacts: a happy face, a voice line, and an extra reaction for their favorite flavor or for lots of toppings.
 
 ### 2.5 Eat
-- The customer takes **bites**. Each tap on the ice cream, or an automatic sequence, removes a bite-shaped chunk with a crunch sound, crumbs and a chewing face.
-- About 5–7 bites until only the empty cone tip, cup or stick is left.
-- They end with "Thank you, sweetie!", hearts, and buttons to make another or choose someone else.
+- Each tap on the ice cream is one **bite** (6 in all): a scalloped chunk disappears, with lick / bite / chew sounds, crumbs and a chewing face.
+- **Messy face:** every bite leaves an ice cream smear around the mouth, in the colour being eaten.
+- **Milkshake:** the ice cream on top is eaten first, then a striped straw pops in and each tap is a slurpy sip (4 sips) until the glass is empty. Sipping leaves a milkshake moustache.
+- They end with "Thank you!", hearts and a love face. If the face is messy, a **napkin** appears: drag it over the face to wipe the smears off (a few rubs each). Then come the buttons to make another or choose someone else (or after 7 s anyway).
 
 ### 2.6 Gallery
 - Just before serving, a snapshot of the ice cream next to the customer is saved automatically.
@@ -121,6 +123,12 @@ ice-cream-party/
 │   ├── game/     icecream.js, eating.js, customer.js, tray.js, scoopstation.js, drag.js, images.js, button.js, fx.js
 │   ├── audio/    sfx.js (generated sounds), voice.js
 │   └── storage.js              # gallery photos in IndexedDB
+├── tools/                      # art generators (run with node; not loaded by the game)
+│   ├── char-art.mjs            # shared face/body drawing for all characters
+│   ├── make-family.mjs         # Mom, Dad, Sister, Brother
+│   └── make-princesses.mjs     # the 13 princess-inspired friends
+├── ref_image/                  # PRIVATE family reference photos: git-ignored, never commit
+├── drafts/                     # art review pages: git-ignored
 └── assets/
     ├── bases/ scoops/ toppings/ sprinkles/ characters/ ui/   # SVG now, PNG later
     └── voice/                                                 # mp3 lines
@@ -140,7 +148,7 @@ Every item is **one entry in `catalog.js`** pointing to **one picture file**. Sw
 - No drop shadows baked in (the game adds its own).
 
 ### 4.4 State model
-- **Creation:** `{ base, flavorStack:[...], sauceStrokes:[...], items:[{id, x, y, scale, rotation, z}] }`
+- **Creation:** `{ base, scoops:[{uid, id, x, y, scale}], items:[{uid, id, x, y, scale, rotation, z}], sauceStrokes:[{id, z, points, w}], sprinkles:[{id, c, x, y, r, z}], popsicle:{layers:[...]} }` (see `newState()` in icecream.js)
 - **Undo:** a stack of snapshots of that state.
 - **Gallery:** a list of `{ date, customer, imagePNG }` in IndexedDB.
 
@@ -167,6 +175,12 @@ Each milestone ends with a playable version tested on a real device and a saved 
 | **M2** ✅ | **Fun tools**: finger-drawn sauce, sprinkle shaker, select-bubble (＋ − ↻ 🗑), sound effects | It's noisy and satisfying |
 | **M3** ✅ | **Family & role-play**: pick customer, watching reactions, serve, bites, voice lines (placeholder TTS), SFX/voice toggles, parent gate | Full loop: pick → make → serve → eat |
 | **M4** ✅ | **Polish**: gallery, offline/PWA install, title screen, phone layout check, performance on the oldest device | Plays smoothly on all 3 devices |
+| **M6** ✅ | **Family art**: Mom, Dad, Sister, Brother redrawn from traits in private reference photos (style A) | The family recognises themselves |
+| **M7** ✅ | **Messy faces + napkin wipe**, auto-showing ＋/− bubbles, scoop sizes, easier taps | Faces get messy and can be cleaned |
+| **M8** ✅ | **Pour sauce** instead of drawing it (stream, pool, drips) | Sauce flows and drips |
+| **M9** ✅ | **Scoop from a big top-view freezer tray** of the chosen flavour | Child chooses where to scoop |
+| **M10** ✅ | **Belgian waffle and milkshake** (eat the top, then sip with a straw) | Both can be made and eaten |
+| **M11** ✅ | **13 princess-inspired friends** (style sample approved first) and a swipeable pick screen | All 19 can be picked |
 | **M5** | *(Later)* **Personal touch**: recorded family voices, AI-converted art swap, music | — |
 
 Rough effort: about 1–2 evenings per milestone with Claude Code.
@@ -195,28 +209,28 @@ Rough effort: about 1–2 evenings per milestone with Claude Code.
 
 ---
 
-## 8. Current state (end of M4) — read this before building further
+## 8. Current state (end of M11) — read this before building further
 
-**Status:** M0–M4 are built and pushed. Next is M5 (personal touch) and anything from section 6. The notes below record what was built and the lessons learned, so a new session does not have to rediscover them.
+**Status:** M0–M4 and M6–M11 are built and pushed to GitHub Pages. Nothing is planned right now; next could be M5 (personal touch) or anything from section 6. The notes below record what was built and the lessons learned, so a new session does not have to rediscover them.
 
 ### 8.1 What exists
-- **Flow:** title → pick (6 family members, back button) → kitchen → serve → eat → "again" / "someone else". The kitchen has a leave button (with a confirm) back to the pick screen.
-- **Kitchen:** bases, scoops (scooping mini-game), sauce (pour: hold the bottle over the ice cream; it lands on top and drips down), sprinkles (shaker), toppings; a select bubble (＋ − ↻ 🗑); eraser for sauce and sprinkles; undo, restart, trash. Whatever is placed last stays on top (a shared z counter).
-- **Customer:** a Toca-style character with idle, happy, chew and love faces. They watch, giggle when tapped, have a favorite flavor, and bite six times when eating.
+- **Flow:** title → pick (19 people, swipe strip, back button) → kitchen → serve → eat (or eat + sip) → napkin if messy → "again" / "someone else". The kitchen has a leave button (with a confirm) back to the pick screen.
+- **Kitchen:** 5 bases (cone, cup, popsicle, waffle, milkshake), scoops (pick a flavour, then scrape a big freezer tray), poured sauce, sprinkles (shaker), toppings; edit bubbles that appear by themselves; eraser for sauce and sprinkles; undo, restart, trash. Whatever is placed last stays on top (a shared z counter).
+- **Customer:** a character with idle, happy, chew and love faces. They watch, giggle when tapped, have a favorite flavor, eat in six bites (plus four sips for a milkshake), get a messy face, and are wiped clean with the napkin.
 - **Gallery:** a JPEG photo (720 px wide) is taken just before serving. Photos are stored in IndexedDB on the device only, keeping the newest 50. Parent settings have a two-tap "Clear gallery".
 - **Sound:** SFX are generated with Web Audio. Voices try `assets/voice/<character>_<line>.mp3` first, then device text-to-speech with a per-character pitch and rate. Separate toggles for SFX and voice are in parent settings, reached by holding the gear for 3 seconds (the gear is on the title, pick and kitchen screens).
 - **Offline:** `sw.js`. Picture URLs with `?v=` are cache-first. Everything else is network-first with a 3.5 s timeout, falling back to the cache. Old caches are deleted on activate.
 
 ### 8.2 Rules and gotchas learned
 - **Bump `src/version.js` whenever any picture changes.** Otherwise the iPad keeps showing old art. (Current: 13.)
-- **Family art (Mom, Dad, Sister, Brother)** is generated by `tools/make-family.mjs` (run `node tools/make-family.mjs . assets/characters`). Style A: soft gradients, no outline. The likeness comes from traits in private reference photos in `ref_image/`, which is git-ignored and must never be committed. Review drafts go in `drafts/` (also ignored).
+- **Character art** is generated, not hand-drawn: `node tools/make-family.mjs . assets/characters` (Mom, Dad, Sister, Brother) and `node tools/make-princesses.mjs . assets/characters` (the 13 friends). Both use `tools/char-art.mjs`. To try changes safely, generate into `drafts/...` first and look at them in the browser. Grandma and Grandpa are older hand-made SVGs. A new character needs: pictures for the 4 faces, an entry in `CHARACTERS` (favorite, gender, voiceNo, pitch, rate, optional `mouthY`), and a version bump.
+- **Family art:** style A, soft gradients, no outline. The likeness comes from traits in private reference photos in `ref_image/`, which is git-ignored and must never be committed. Review drafts go in `drafts/` (also ignored).
 - **Variable width:** the design height is always 900. The width is `view.W` (1600 on iPad, up to 2000 on wide phones), chosen in `layout.js` when a screen opens. The kitchen computes its layout in `makeLayout()`, and it is not rebuilt on resize (so a half-made ice cream is never lost). The other screens are rebuilt when the width changes.
 - **64 px minimum:** use `minR()` / `minSize()` from `layout.js` for anything a child taps. Parent controls (the gear) stay small on purpose.
 - **Backgrounds:** use `backgroundTiles()` so wide screens are filled.
 - **Edit bubbles:** placing or tapping a topping shows ＋ − ↻ 🗑; a scoop shows ＋ − 🗑 (three sizes, `SCOOP_SIZES` in icecream.js; resizing carries the decorations on that scoop along). A tap may wobble 24 real screen px and still count as a tap (`drag.js`).
 - **Messy face:** each bite adds a smear around the mouth (`Customer.addMess`); `mouthY` in CHARACTERS says where the mouth is in a picture (default 285). After eating, a napkin wipes them; the end buttons come when clean or after 7 s.
 - **One finger only:** `trackPointer` in `drag.js` ignores a second finger. Call `layer.draw()` after re-rendering so hit detection is fresh.
-- **Scooping area:** the scoops tab shows a top view of a freezer tray with one well per flavour (`ScoopStation` in scoopstation.js; wells come from the scoops in catalog.js, so a new flavour appears automatically). The child scrapes the scooper across a well to fill it; moving to another well starts that flavour. For popsicles the wells are the dip targets.
 - **Scooping area:** pick a flavour in the tray as before; the tray is then replaced by one big top-view freezer tray of that flavour (`ScoopStation` in scoopstation.js). The child scrapes the scooper across any part of it; each stroke leaves a scoop mark where it was taken. For popsicles the tray is the dip target.
 - **Princess-inspired friends:** 13 more customers made by `tools/make-princesses.mjs` (shared drawing code in `tools/char-art.mjs`, also used by `make-family.mjs`). They are original drawings that only borrow hair, dress and colours; their ids are generic (icequeen, ocean, booklover …) and no film names are used anywhere, because the site is public. The pick screen is a sideways-swiping strip of two rows with arrow buttons.
 - **Waffle and milkshake bases:** the waffle is an ordinary base. The milkshake glass has a white drink picture (`liquid`) tinted with the bottom scoop's colour and a `straw`. Eating: the ice cream on top is bitten first (6 bites), then the straw pops in and each tap is a sip (`sips`, 4); the drink level is `IceCreamView.shake`. A plain milkshake goes straight to the straw.
@@ -226,7 +240,7 @@ Rough effort: about 1–2 evenings per milestone with Claude Code.
 - **Safari / iOS:** audio must unlock on the first touch (`unlock()` runs on pointerdown, pointerup and touchend).
 
 ### 8.3 Measured performance (desktop browser)
-A maxed-out ice cream (10 scoops, 80 toppings, 1,200 sprinkles, 30 sauce strokes) redraws in about 7–12 ms, and a full rebuild takes about 16 ms. Real phones were still to be checked by the owner; add the result here.
+A maxed-out ice cream (10 scoops, 80 toppings, 1,200 sprinkles, 30 sauce strokes) redraws in about 7–12 ms, and a full rebuild takes about 16 ms. The game has been played on the owner's iPad without lag complaints so far. The pick screen now preloads 76 character pictures at start-up; if start-up feels slow on an old phone, load them per screen instead.
 
 ### 8.4 Ideas for M5 and beyond
 Recorded family voices (drop mp3s into `assets/voice/`), swapping in AI-converted art (the catalog makes this a file swap), background music with its own toggle, and the ideas in section 6.
