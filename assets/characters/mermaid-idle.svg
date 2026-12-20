@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
+  <defs>
+    <radialGradient id="skmermaididle" cx=".45" cy=".32" r=".78"><stop offset="0" stop-color="#fdede3"/><stop offset=".6" stop-color="#fce3d4"/><stop offset="1" stop-color="#e7cec2"/></radialGradient>
+    <linearGradient id="hrmermaididle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef796d"/><stop offset=".55" stop-color="#e8402f"/><stop offset="1" stop-color="#b9342c"/></linearGradient>
+    <linearGradient id="shmermaididle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#af8ce6"/><stop offset="1" stop-color="#875ebe"/></linearGradient>
+    <radialGradient id="chmermaididle" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff6f95" stop-opacity="0.9"/><stop offset="1" stop-color="#ff6f95" stop-opacity="0"/></radialGradient>
+    <clipPath id="hdmermaididle"><ellipse cx="200" cy="214" rx="114" ry="112"/></clipPath>
+  </defs>
+  <path d="M74 214 C46 120 116 40 200 40 C284 40 354 120 326 214 C334 282 356 384 348 470 C316 490 278 482 244 462 L244 330 L156 330 L156 462 C140 482 84 490 52 470 C44 384 66 282 74 214 Z" fill="url(#hrmermaididle)"/>
+  <path d="M50 500 C50 394 134 344 200 344 C266 344 350 394 350 500 Z" fill="#fce3d4"/>
+    <path d="M76 446 C96 410 132 386 168 380" stroke="#fff" stroke-opacity=".25" stroke-width="12" fill="none" stroke-linecap="round"/>
+    <path d="M118 474 Q200 486 282 474" stroke="#9b6fe0" stroke-width="7" fill="none"/><path d="M116 470 Q156 404 196 470 Q156 486 116 470 Z" fill="url(#shmermaididle)"/>
+    <path d="M156 466 L156 428 M136 468 L144 436 M176 468 L168 436" stroke="#845cba" stroke-width="4" stroke-linecap="round"/><path d="M204 470 Q244 404 284 470 Q244 486 204 470 Z" fill="url(#shmermaididle)"/>
+    <path d="M244 466 L244 428 M224 468 L232 436 M264 468 L256 436" stroke="#845cba" stroke-width="4" stroke-linecap="round"/>
+  <rect x="170" y="286" width="60" height="70" rx="26" fill="#fce3d4"/>
+  <ellipse cx="200" cy="330" rx="28" ry="20" fill="#000" opacity=".13"/>
+  <path d="M96 232 C84 300 96 404 78 470 C98 482 128 474 140 456 C128 406 128 304 122 252 Z" fill="url(#hrmermaididle)"/>
+    <path d="M304 232 C316 300 304 404 322 470 C302 482 272 474 260 456 C272 406 272 304 278 252 Z" fill="url(#hrmermaididle)"/>
+    <path d="M104 280 C100 330 104 370 96 452" stroke="#ef796d" stroke-opacity="0.45" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M296 280 C300 330 296 370 304 452" stroke="#ef796d" stroke-opacity="0.45" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="90" cy="232" rx="22" ry="30" fill="#fce3d4"/><ellipse cx="90" cy="234" rx="10" ry="14" fill="#dfc5bb" opacity=".5"/>
+  <ellipse cx="310" cy="232" rx="22" ry="30" fill="#fce3d4"/><ellipse cx="310" cy="234" rx="10" ry="14" fill="#dfc5bb" opacity=".5"/>
+  
+  <ellipse cx="200" cy="214" rx="114" ry="112" fill="url(#skmermaididle)"/>
+  <circle cx="124" cy="258" r="26" fill="url(#chmermaididle)"/><circle cx="276" cy="258" r="26" fill="url(#chmermaididle)"/>
+  <path d="M96 236 C84 116 140 50 206 52 C272 54 318 112 306 230 C300 188 290 158 270 138 C248 118 214 110 184 116 C204 92 168 70 140 96 C116 120 100 170 96 236 Z" fill="url(#hrmermaididle)"/>
+    <path d="M140 96 C150 60 196 50 214 76 C190 70 170 80 160 104 Z" fill="#ed6659"/>
+    <path d="M156 74 C186 58 232 60 264 82" stroke="#fff" stroke-opacity="0.3" stroke-width="8" fill="none" stroke-linecap="round"/>
+  
+  <g transform="translate(0 0)">
+  <g fill="none" stroke="#b8301f" stroke-width="6" stroke-linecap="round"><path d="M128 172 Q150 160 176 168"/><path d="M224 168 Q250 160 272 172"/></g>
+  <ellipse cx="152" cy="212" rx="21" ry="24" fill="#fff"/>
+    <ellipse cx="152" cy="214" rx="15.54" ry="18.72" fill="#3f9ad0"/><ellipse cx="152" cy="215" rx="10.08" ry="12.72" fill="#3a2230"/>
+    <circle cx="146.12" cy="206.72" r="5.880000000000001" fill="#fff"/><circle cx="158.3" cy="221.6" r="2.9400000000000004" fill="#fff" opacity=".9"/>
+    <path d="M129 204.8 Q152 182 175 204.8" fill="none" stroke="#3a2230" stroke-width="4.5" stroke-linecap="round" opacity=".8"/><path d="M133 200 l-9 -8 M131 210.8 l-10 -3" stroke="#3a2230" stroke-width="4.5" stroke-linecap="round"/><ellipse cx="248" cy="212" rx="21" ry="24" fill="#fff"/>
+    <ellipse cx="248" cy="214" rx="15.54" ry="18.72" fill="#3f9ad0"/><ellipse cx="248" cy="215" rx="10.08" ry="12.72" fill="#3a2230"/>
+    <circle cx="242.12" cy="206.72" r="5.880000000000001" fill="#fff"/><circle cx="254.3" cy="221.6" r="2.9400000000000004" fill="#fff" opacity=".9"/>
+    <path d="M225 204.8 Q248 182 271 204.8" fill="none" stroke="#3a2230" stroke-width="4.5" stroke-linecap="round" opacity=".8"/><path d="M267 200 l9 -8 M269 210.8 l10 -3" stroke="#3a2230" stroke-width="4.5" stroke-linecap="round"/>
+  
+  <g transform="translate(200 246) scale(0.75) translate(-200 -246)"><path d="M188 250 Q200 262 212 250" fill="none" stroke="#b39996" stroke-width="6" stroke-linecap="round" opacity=".65"/>
+    <ellipse cx="200" cy="243" rx="13" ry="9" fill="#e3cabf" opacity=".35"/><ellipse cx="196" cy="238" rx="5" ry="3.5" fill="#fff" opacity=".45"/></g>
+  <clipPath id="momermaididle"><path d="M162 272 Q200 306 238 272 Q200 286 162 272 Z"/></clipPath>
+    <path d="M162 272 Q200 306 238 272 Q200 286 162 272 Z" fill="#5a1f33"/>
+    <g clip-path="url(#momermaididle)"><rect x="162" y="266" width="76" height="20" fill="#fff"/></g>
+    <path d="M162 272 Q200 306 238 272" fill="none" stroke="#e66f86" stroke-width="7" stroke-linecap="round"/>
+    <path d="M158 268 l-8 -6 M242 268 l8 -6" stroke="#b39996" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+  </g>
+</svg>

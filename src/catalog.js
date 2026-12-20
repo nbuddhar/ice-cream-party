@@ -53,10 +53,12 @@ export const UI = {
   gear: 'assets/ui/gear.svg',
   play: 'assets/ui/play.svg',
   napkin: 'assets/ui/napkin.svg',
+  next: 'assets/ui/next.svg',
+  prev: 'assets/ui/prev.svg',
   gallery: 'assets/ui/gallery.svg',
 };
 
-// The family. favorite = scoop flavour that makes them extra happy.
+// The family and friends. favorite = scoop flavour that makes them extra happy.
 // gender / pitch / rate shape the placeholder text-to-speech voice (real recordings replace it later):
 // the best voice of that gender found on the device is used, tuned by pitch and rate.
 // mouthY: where the mouth is in the character pictures (400 x 500 viewBox); default 285.
@@ -68,6 +70,20 @@ export const CHARACTERS = [
   { id: 'sister',  favorite: 'blueberry',  gender: 'f', voiceNo: 1, pitch: 1.4,  rate: 1.06 },
   { id: 'grandma', favorite: 'vanilla',    gender: 'f', voiceNo: 2, pitch: 0.95, rate: 0.86 },
   { id: 'grandpa', favorite: 'mint',       gender: 'm', voiceNo: 2, pitch: 0.8,  rate: 0.84 },
+  // Princess-inspired friends (original drawings, made by tools/make-princesses.mjs)
+  { id: 'icequeen',   favorite: 'blueberry',  gender: 'f', voiceNo: 0, pitch: 1.05, rate: 0.95 },
+  { id: 'snowsister', favorite: 'chocolate',  gender: 'f', voiceNo: 1, pitch: 1.25, rate: 1.08 },
+  { id: 'ocean',      favorite: 'mango',      gender: 'f', voiceNo: 2, pitch: 1.2,  rate: 1.04 },
+  { id: 'warrior',    favorite: 'mint',       gender: 'f', voiceNo: 0, pitch: 1.1,  rate: 1.0 },
+  { id: 'sleepy',     favorite: 'strawberry', gender: 'f', voiceNo: 1, pitch: 1.15, rate: 0.92 },
+  { id: 'midnight',   favorite: 'blueberry',  gender: 'f', voiceNo: 2, pitch: 1.12, rate: 0.96 },
+  { id: 'fairest',    favorite: 'strawberry', gender: 'f', voiceNo: 0, pitch: 1.35, rate: 1.0 },
+  { id: 'mermaid',    favorite: 'mint',       gender: 'f', voiceNo: 1, pitch: 1.3,  rate: 1.08 },
+  { id: 'booklover',  favorite: 'vanilla',    gender: 'f', voiceNo: 2, pitch: 1.1,  rate: 0.98 },
+  { id: 'archer',     favorite: 'chocolate',  gender: 'f', voiceNo: 0, pitch: 1.2,  rate: 1.1 },
+  { id: 'bayou',      favorite: 'mango',      gender: 'f', voiceNo: 1, pitch: 1.05, rate: 0.98 },
+  { id: 'tower',      favorite: 'strawberry', gender: 'f', voiceNo: 2, pitch: 1.3,  rate: 1.1 },
+  { id: 'wind',       favorite: 'blueberry',  gender: 'f', voiceNo: 0, pitch: 1.0,  rate: 0.94 },
 ];
 export const EXPRESSIONS = ['idle', 'happy', 'chew', 'love'];
 export const characterImage = (id, expr = 'idle') => `assets/characters/${id}-${expr}.svg`;

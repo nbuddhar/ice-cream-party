@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
+  <defs>
+    <radialGradient id="skfairestlove" cx=".45" cy=".32" r=".78"><stop offset="0" stop-color="#fef4ef"/><stop offset=".6" stop-color="#fdeee6"/><stop offset="1" stop-color="#e8d8d3"/></radialGradient>
+    <linearGradient id="hrfairestlove" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#605d63"/><stop offset=".55" stop-color="#1c1820"/><stop offset="1" stop-color="#201621"/></linearGradient>
+    <linearGradient id="shfairestlove" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5977d0"/><stop offset="1" stop-color="#2e48a7"/></linearGradient>
+    <radialGradient id="chfairestlove" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff6f95" stop-opacity="0.9"/><stop offset="1" stop-color="#ff6f95" stop-opacity="0"/></radialGradient>
+    <clipPath id="hdfairestlove"><ellipse cx="200" cy="214" rx="114" ry="112"/></clipPath>
+  </defs>
+  <path d="M88 214 C64 120 116 44 200 44 C284 44 336 120 312 214 C318 250 316 280 300 300 C280 312 256 306 248 290 L152 290 C144 306 120 312 100 300 C84 280 82 250 88 214 Z" fill="url(#hrfairestlove)"/>
+  <path d="M128 340 C112 300 120 270 150 262 L170 330 Z M272 340 C288 300 280 270 250 262 L230 330 Z" fill="#ffffff"/>
+    <path d="M50 500 C50 394 134 344 200 344 C266 344 350 394 350 500 Z" fill="url(#shfairestlove)"/>
+    <ellipse cx="84" cy="400" rx="46" ry="38" fill="#4f7ce0" transform="rotate(-26 84 400)"/>
+  <path d="M70 372 Q78 400 72 428 M96 372 Q102 400 94 428" transform="rotate(-26 84 400)" stroke="#e8433f" stroke-width="9" fill="none" stroke-linecap="round"/><ellipse cx="316" cy="400" rx="46" ry="38" fill="#4f7ce0" transform="rotate(26 316 400)"/>
+  <path d="M302 372 Q310 400 304 428 M328 372 Q334 400 326 428" transform="rotate(26 316 400)" stroke="#e8433f" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M168 352 L200 440 L232 352" fill="#ffd34d" opacity=".0"/>
+  <rect x="170" y="286" width="60" height="70" rx="26" fill="#fdeee6"/>
+  <ellipse cx="200" cy="330" rx="28" ry="20" fill="#000" opacity=".13"/>
+  
+  <ellipse cx="90" cy="232" rx="22" ry="30" fill="#fdeee6"/><ellipse cx="90" cy="234" rx="10" ry="14" fill="#dfcfcb" opacity=".5"/>
+  <ellipse cx="310" cy="232" rx="22" ry="30" fill="#fdeee6"/><ellipse cx="310" cy="234" rx="10" ry="14" fill="#dfcfcb" opacity=".5"/>
+  
+  <ellipse cx="200" cy="214" rx="114" ry="112" fill="url(#skfairestlove)"/>
+  <circle cx="124" cy="258" r="26" fill="url(#chfairestlove)"/><circle cx="276" cy="258" r="26" fill="url(#chfairestlove)"/>
+  <path d="M100 250 C88 140 132 66 200 64 C268 66 312 140 300 250 C296 210 286 176 268 152 C244 130 220 122 200 140 C180 122 156 130 132 152 C114 176 104 210 100 250 Z" fill="url(#hrfairestlove)"/>
+    <path d="M110 140 C150 90 250 90 290 140" stroke="#e8433f" stroke-width="12" fill="none" stroke-linecap="round"/>
+    <path d="M264 108 C292 80 318 96 304 120 C296 132 280 128 270 118 Z M264 108 C250 76 222 84 232 110 C238 124 254 120 264 112 Z" fill="#e8433f"/><circle cx="264" cy="112" r="9" fill="#c22d2d"/>
+    <path d="M150 86 C180 72 222 72 252 86" stroke="#fff" stroke-opacity="0.3" stroke-width="7" fill="none" stroke-linecap="round"/>
+  
+  <g transform="translate(0 0)">
+  <g fill="none" stroke="#1c1820" stroke-width="7" stroke-linecap="round"><path d="M128 165 Q150 153 176 161"/><path d="M224 161 Q250 153 272 165"/></g>
+  <path d="M152 232 C118 208 128 182 152 200 C176 182 186 208 152 232 Z" fill="#ff3f73"/>
+      <path d="M140 202 q-7 7 -4 14" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".75"/><path d="M248 232 C214 208 224 182 248 200 C272 182 282 208 248 232 Z" fill="#ff3f73"/>
+      <path d="M236 202 q-7 7 -4 14" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".75"/>
+  
+  <g transform="translate(200 246) scale(0.75) translate(-200 -246)"><path d="M188 250 Q200 262 212 250" fill="none" stroke="#b3a0a2" stroke-width="6" stroke-linecap="round" opacity=".65"/>
+    <ellipse cx="200" cy="243" rx="13" ry="9" fill="#e4d3cf" opacity=".35"/><ellipse cx="196" cy="238" rx="5" ry="3.5" fill="#fff" opacity=".45"/></g>
+  <clipPath id="mofairestlove"><path d="M160 272 Q200 318 240 272 Q200 286 160 272 Z"/></clipPath>
+    <path d="M160 272 Q200 318 240 272 Q200 286 160 272 Z" fill="#5a1f33"/>
+    <g clip-path="url(#mofairestlove)"><rect x="160" y="266" width="80" height="20" fill="#fff"/><ellipse cx="200" cy="308" rx="24" ry="22" fill="#ff7f9e"/></g>
+    <path d="M160 272 Q200 318 240 272" fill="none" stroke="#e23a52" stroke-width="7" stroke-linecap="round"/>
+    <path d="M156 268 l-8 -6 M244 268 l8 -6" stroke="#b3a0a2" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+  </g>
+</svg>
