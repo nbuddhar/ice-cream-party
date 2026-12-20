@@ -2,3 +2,8 @@
 .claude/settings.local.json
 .env
 
+
+# Private family photos used only as drawing references: never commit
+ref_image/
+# Art drafts for review (not part of the game)
+drafts/
