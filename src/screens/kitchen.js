@@ -19,7 +19,7 @@ import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
   addLayer, addItem, moveItem, removeItem, scaleItem, rotateItem, landingPoint, randomSpot,
   resizeScoop, scoopCircle, scoopSizeIndex, SCOOP_SIZES,
-  addSauceStroke, saucePointCount, eraseAt, addSprinkles, isOnIceCream, makeSauceNode, makeSprinkleNode,
+  addSaucePour, topSurfaceY, saucePointCount, eraseAt, addSprinkles, isOnIceCream, makeSauceNode, makeSprinkleNode,
   MAX_SCOOPS, MAX_ITEMS, MAX_SAUCE_POINTS, MAX_SPRINKLES,
 } from '../game/icecream.js';
 
@@ -58,6 +58,12 @@ function makeLayout() {
 const GHOST_LIFT = 50; // dragged items float a bit above the finger so the child can see them
 const TOOL_LIFT = 45;  // sauce / sprinkles come out a bit above the finger, so the finger doesn't hide them
 const TOOL_CATEGORIES = ['sauce', 'sprinkles'];
+// Pouring sauce
+const POUR_TICK = 40;      // ms between pour steps while the bottle is held
+const COUNTER_Y = 790;     // design y where sauce that misses the ice cream ends
+const LAND_INSET = 16;    // local px below the top edge where the stream lands
+const DRIP_SPEED = 170;    // local px per second a drip runs down
+const MAX_DRIPS = 14;      // per pour
 
 export class Kitchen {
   // opts: { customer: id of the family member, onAgain(), onPeople() }
@@ -132,6 +138,7 @@ export class Kitchen {
 
   // mutate may return a uid, used to animate the thing it just added or moved
   commit(mutate, anim) {
+    if (this.pouring) this.flushPour(); // a pour still dripping is kept first
     this.undo.push(this.state);
     const uid = mutate(this.state);
     this.refresh(anim, uid);
@@ -151,6 +158,7 @@ export class Kitchen {
   }
 
   doUndo() {
+    if (this.pouring) this.flushPour();
     const prev = this.undo.pop();
     if (!prev) { wiggle(this.undoBtn); return; }
     play('undo');
@@ -304,6 +312,7 @@ export class Kitchen {
     this.deselect();
     this.setDrawMode(false);
     if (this.toolGhost || this.stroke) this.toolEnd(true);
+    if (this.pouring) this.flushPour();
     for (const n of this.uiNodes()) { n.listening(false); new Konva.Tween({ node: n, duration: 0.3, opacity: 0 }).play(); }
     play('bell');
     const target = this.ice.fitTarget();
@@ -510,6 +519,8 @@ export class Kitchen {
     clearInterval(this.nudge);
     clearInterval(this.napkinNudge);
     clearTimeout(this.endTimer);
+    if (this.stroke && this.stroke.timer) clearInterval(this.stroke.timer);
+    if (this.pouring) clearInterval(this.pouring.timer);
     stopVoice();
     this.stage.off('.kitchen');
     this.customer.destroy();
@@ -574,11 +585,8 @@ export class Kitchen {
       return;
     }
     if (def.category === 'sauce') {
-      const full = saucePointCount(this.state) >= MAX_SAUCE_POINTS;
-      const l = this.ice.toLocal(q);
-      this.stroke = { def, full, points: [l.x, l.y], node: makeSauceNode(def.id, [l.x, l.y]) };
-      this.ice.decoG.add(this.stroke.node);
-      if (full) wiggle(this.toolGhost); else play('squish');
+      this.pourStart(def, q);
+      return;
     } else {
       this.stroke = { def, pieces: [], last: q, node: null };
       this.stroke.node = makeSprinkleNode(this.stroke.pieces);
@@ -596,20 +604,164 @@ export class Kitchen {
     this.topLayer.batchDraw();
     if (st.def.eraser) { this.eraseHere(q); return; }
     if (st.def.category === 'sauce') {
-      if (st.full) return;
-      const l = this.ice.toLocal(q);
-      const n = st.points.length;
-      if (Math.hypot(l.x - st.points[n - 2], l.y - st.points[n - 1]) < 6) return;
-      st.points.push(l.x, l.y);
-      if (saucePointCount(this.state) + st.points.length / 2 >= MAX_SAUCE_POINTS) st.full = true;
-      st.node.children.forEach((line) => line.points(st.points));
-      play('squish', 160);
+      st.tip = q; // the pour timer moves the bottle and the stream
+      return;
     } else {
       if (Math.hypot(q.x - st.last.x, q.y - st.last.y) < 22) return;
       st.last = q;
       this.shake(q, 5);
     }
     this.layer.batchDraw();
+  }
+
+  // ------------------------------------------------------------ pouring sauce
+  // Hold the bottle over the ice cream: a stream falls from its tip onto the top of the
+  // ice cream, where a pool of sauce builds up. Pouring in one spot makes it run over and drip
+  // down the sides. Letting go lets the drips finish running, then it is kept (one undo step).
+
+  pourStart(def, q) {
+    if (this.pouring) this.flushPour();
+    const st = this.stroke = {
+      def, tip: q, pool: null, poolNode: null, drips: [], buckets: new Map(), pending: 0, wob: 0,
+      full: saucePointCount(this.state) >= MAX_SAUCE_POINTS,
+    };
+    st.stream = new Konva.Line({ points: [q.x, q.y, q.x, q.y], stroke: def.color, strokeWidth: 13, lineCap: 'round', tension: 0.4, listening: false });
+    st.splash = new Konva.Ellipse({ radiusX: 16, radiusY: 7, fill: def.color, listening: false, visible: false });
+    this.topLayer.add(st.stream, st.splash);
+    this.toolGhost.moveToTop();
+    if (st.full) { wiggle(this.toolGhost); st.stream.visible(false); return; }
+    play('squish');
+    st.timer = setInterval(() => this.pourTick(), POUR_TICK);
+    this.pourTick();
+  }
+
+  pourTick() {
+    const st = this.stroke;
+    if (!st || !st.timer) return;
+    const tip = { ...st.tip };
+    const l = this.ice.toLocal(tip);
+    const sy = topSurfaceY(this.state, l.x);
+    let land;
+    if (sy === null) {
+      land = { x: tip.x, y: Math.max(tip.y + 40, COUNTER_Y) }; // misses: falls past the ice cream
+    } else {
+      land = this.ice.toDesign({ x: l.x, y: sy + LAND_INSET });
+      if (tip.y > land.y - 60) tip.y = land.y - 60; // the bottle always stays above the ice cream
+    }
+    this.toolGhost.position(tip);
+    this.toolGhost.rotation(180 + Math.sin(st.wob * 0.7) * 4); // a little squeeze-wobble
+    st.wob++;
+    const midX = (tip.x + land.x) / 2 + Math.sin(st.wob * 0.9) * 3;
+    st.stream.points([tip.x, tip.y + 4, midX, (tip.y + land.y) / 2, land.x, land.y]);
+    st.stream.strokeWidth(11 + Math.sin(st.wob * 1.3) * 2);
+    st.splash.setAttrs({ x: land.x, y: land.y, visible: sy !== null, radiusX: 15 + Math.sin(st.wob) * 3 });
+    if (sy !== null && !st.full) this.pourAt(st, l.x, sy);
+    this.growDrips(st, POUR_TICK / 1000);
+    play('squish', 300);
+    this.topLayer.batchDraw();
+    this.layer.batchDraw();
+  }
+
+  // Sauce lands at local (x, sy) on top of the ice cream.
+  pourAt(st, x, sy) {
+    const def = st.def, w = def.width * 1.5, y = sy + LAND_INSET + w * 0.15;
+    if (!st.pool) {
+      st.pool = { w, points: [x, y] };
+      st.poolNode = makeSauceNode(def.id, st.pool.points, w);
+      this.ice.decoG.add(st.poolNode);
+      st.pending += 1;
+    } else {
+      const p = st.pool.points, n = p.length;
+      if (Math.hypot(x - p[n - 2], y - p[n - 1]) >= 6) {
+        p.push(x, y);
+        st.poolNode.children.forEach((line) => line.points(p));
+        st.pending += 1;
+      }
+    }
+    // pouring on one spot fills it up until it runs over and drips
+    const key = Math.round(x / 22);
+    const amount = (st.buckets.get(key) || 0) + 1;
+    st.buckets.set(key, amount);
+    if ((amount === 4 || amount % 12 === 0) && st.drips.length < MAX_DRIPS) {
+      // runs over at a spot next to where it lands, not on top of another drip
+      for (let tries = 0; tries < 6; tries++) {
+        const dx = x + (Math.random() - 0.5) * 70;
+        if (topSurfaceY(this.state, dx) === null) continue;
+        if (st.drips.some((d) => Math.abs(d.x - dx) < 18)) continue;
+        this.addDrip(st, dx, topSurfaceY(this.state, dx) + LAND_INSET);
+        break;
+      }
+    }
+    if (saucePointCount(this.state) + st.pending >= MAX_SAUCE_POINTS) {
+      st.full = true;
+      wiggle(this.toolGhost);
+    }
+  }
+
+  addDrip(st, x, sy) {
+    const def = st.def, w = def.width * (0.5 + Math.random() * 0.2);
+    const d = { x, y0: sy + w * 0.6, len: 50 + Math.random() * 120, cur: 4, w, seed: Math.random() * 6 };
+    d.line = makeSauceNode(def.id, this.dripPoints(d), w);
+    d.drop = makeSauceNode(def.id, [x, d.y0 + d.cur], w * 1.45);
+    this.ice.decoG.add(d.line, d.drop);
+    st.drips.push(d);
+    st.pending += Math.ceil(d.len / 10) + 1;
+  }
+
+  dripPoints(d) {
+    const pts = [];
+    for (let y = 0; y <= d.cur; y += 10) pts.push(d.x + Math.sin(d.seed + y * 0.05) * 2.5, d.y0 + y);
+    pts.push(d.x + Math.sin(d.seed + d.cur * 0.05) * 2.5, d.y0 + d.cur);
+    return pts;
+  }
+
+  // Drips run down a bit further; returns true while any is still running.
+  growDrips(st, dt) {
+    let running = false;
+    for (const d of st.drips) {
+      if (d.cur >= d.len) continue;
+      d.cur = Math.min(d.len, d.cur + DRIP_SPEED * dt);
+      running = running || d.cur < d.len;
+      const pts = this.dripPoints(d);
+      d.line.children.forEach((line) => line.points(pts));
+      const ex = pts[pts.length - 2], ey = pts[pts.length - 1];
+      d.drop.children.forEach((line) => line.points([ex, ey, ex + 0.5, ey + 0.5]));
+    }
+    return running;
+  }
+
+  // Finger lifted: the stream stops, drips finish running, then the pour is kept.
+  pourEnd(st, fast) {
+    clearInterval(st.timer);
+    st.timer = null;
+    st.stream.destroy();
+    st.splash.destroy();
+    this.topLayer.batchDraw();
+    if (!st.pool) { this.refresh(); return; } // nothing landed on the ice cream
+    this.pouring = st;
+    if (fast) { this.flushPour(); return; }
+    const started = Date.now();
+    st.timer = setInterval(() => {
+      const running = this.growDrips(st, POUR_TICK / 1000);
+      this.layer.batchDraw();
+      if (!running || Date.now() - started > 900) this.flushPour();
+    }, POUR_TICK);
+  }
+
+  // Keep a finished (or still dripping) pour now.
+  flushPour() {
+    const st = this.pouring;
+    if (!st) return;
+    this.pouring = null;
+    clearInterval(st.timer);
+    st.timer = null;
+    for (const d of st.drips) d.cur = d.len;
+    const lines = [st.pool];
+    for (const d of st.drips) {
+      const pts = this.dripPoints(d);
+      lines.push({ w: d.w, points: pts }, { w: d.w * 1.45, points: pts.slice(-2) });
+    }
+    this.commit((s) => addSaucePour(s, st.def.id, lines));
   }
 
   // Scatter sprinkle pieces around design point q (only pieces that land on the ice cream are kept).
@@ -645,10 +797,9 @@ export class Kitchen {
     if (this.toolGhost) { this.toolGhost.destroy(); this.toolGhost = null; }
     this.topLayer.draw(); // make sure the bottle really disappears
     if (!st) return;
+    if (st.def.category === 'sauce') { this.pourEnd(st, cancelled); return; } // poured sauce is always kept
     if (cancelled || st.def.eraser) { this.refresh(); return; }
-    if (st.def.category === 'sauce') {
-      if (st.points.length >= 2) this.commit((s) => addSauceStroke(s, st.def.id, st.points));
-    } else if (st.pieces.length) {
+    if (st.pieces.length) {
       this.commit((s) => addSprinkles(s, st.pieces));
     } else {
       this.refresh();

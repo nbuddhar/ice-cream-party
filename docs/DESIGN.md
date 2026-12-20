@@ -201,7 +201,7 @@ Rough effort: about 1–2 evenings per milestone with Claude Code.
 
 ### 8.1 What exists
 - **Flow:** title → pick (6 family members, back button) → kitchen → serve → eat → "again" / "someone else". The kitchen has a leave button (with a confirm) back to the pick screen.
-- **Kitchen:** bases, scoops (scooping mini-game), sauce (draw with a finger), sprinkles (shaker), toppings; a select bubble (＋ − ↻ 🗑); eraser for sauce and sprinkles; undo, restart, trash. Whatever is placed last stays on top (a shared z counter).
+- **Kitchen:** bases, scoops (scooping mini-game), sauce (pour: hold the bottle over the ice cream; it lands on top and drips down), sprinkles (shaker), toppings; a select bubble (＋ − ↻ 🗑); eraser for sauce and sprinkles; undo, restart, trash. Whatever is placed last stays on top (a shared z counter).
 - **Customer:** a Toca-style character with idle, happy, chew and love faces. They watch, giggle when tapped, have a favorite flavor, and bite six times when eating.
 - **Gallery:** a JPEG photo (720 px wide) is taken just before serving. Photos are stored in IndexedDB on the device only, keeping the newest 50. Parent settings have a two-tap "Clear gallery".
 - **Sound:** SFX are generated with Web Audio. Voices try `assets/voice/<character>_<line>.mp3` first, then device text-to-speech with a per-character pitch and rate. Separate toggles for SFX and voice are in parent settings, reached by holding the gear for 3 seconds (the gear is on the title, pick and kitchen screens).
@@ -216,6 +216,7 @@ Rough effort: about 1–2 evenings per milestone with Claude Code.
 - **Edit bubbles:** placing or tapping a topping shows ＋ − ↻ 🗑; a scoop shows ＋ − 🗑 (three sizes, `SCOOP_SIZES` in icecream.js; resizing carries the decorations on that scoop along). A tap may wobble 24 real screen px and still count as a tap (`drag.js`).
 - **Messy face:** each bite adds a smear around the mouth (`Customer.addMess`); `mouthY` in CHARACTERS says where the mouth is in a picture (default 285). After eating, a napkin wipes them; the end buttons come when clean or after 7 s.
 - **One finger only:** `trackPointer` in `drag.js` ignores a second finger. Call `layer.draw()` after re-rendering so hit detection is fresh.
+- **Poured sauce** is stored as ordinary sauce lines (`sauceStrokes`, with a width `w`): one pool along the top edge (`topSurfaceY`) plus drips and their drops, all added in one undo step (`addSaucePour`). Pouring logic is in kitchen.js (`pourStart` … `flushPour`).
 - **Sauce and sprinkles** are clipped to the ice cream with `source-atop` on each node. Eating uses a scalloped `clipFunc` on the ice cream group.
 - **Test setup:** `npx serve .`, then use the browser pane with synthetic PointerEvents. `window.game` and `window.kitchen` are exposed for testing. Clean URLs are on, so `.html` is stripped.
 - **Safari / iOS:** audio must unlock on the first touch (`unlock()` runs on pointerdown, pointerup and touchend).

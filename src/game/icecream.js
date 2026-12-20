@@ -27,7 +27,7 @@ export function newCreation() {
     popsicle: { layers: [] }, // flavour ids, bottom to top, used when the base is the stick
     // Sauce, sprinkles and toppings are stacked in the order they were put on: each has
     // z (a counter), and whatever was added or moved last is drawn on top.
-    sauceStrokes: [],        // [{ id, z, points: [x, y, x, y, ...] }] finger-drawn sauce
+    sauceStrokes: [],        // [{ id, z, points: [x, y, ...], w }] poured sauce: the pool on top and the drips (w = line width)
     sprinkles: [],           // [{ id, z, c, x, y, r }] one entry per sprinkle piece (c = colour)
     items: [],               // [{ uid, id, z, x, y, scale, rotation }]
     seq: 0,                  // last z handed out
@@ -50,6 +50,32 @@ export function addSauceStroke(s, id, points) {
   s.sauceStrokes.push({ id, z: nextZ(s), points: points.map((v) => Math.round(v)) });
 }
 
+// One pour = several lines (the pool on top and its drips), one undo step, one layer.
+export function addSaucePour(s, id, lines) {
+  const z = nextZ(s);
+  for (const ln of lines) {
+    if (ln.points.length < 2) continue;
+    s.sauceStrokes.push({ id, z, w: Math.round(ln.w), points: ln.points.map((v) => Math.round(v)) });
+  }
+}
+
+// The top edge of the ice cream at local x (where poured sauce lands), or null if there is
+// nothing under x. Scoops count as their round part; otherwise the top of the base.
+export function topSurfaceY(s, x) {
+  let best = null;
+  for (const sh of hitShapes(s)) {
+    let y = null;
+    if (sh.type === 'circle') {
+      const dx = x - sh.cx;
+      if (Math.abs(dx) < sh.r) y = sh.cy - Math.sqrt(sh.r * sh.r - dx * dx);
+    } else if (x >= sh.x0 && x <= sh.x1) {
+      y = sh.y0;
+    }
+    if (y !== null && (best === null || y < best)) best = y;
+  }
+  return best;
+}
+
 export function addSprinkles(s, pieces) {
   const room = MAX_SPRINKLES - s.sprinkles.length;
   if (room <= 0) return;
@@ -66,7 +92,7 @@ export function eraseAt(s, p, r, which, apply = true) {
   let changed = false;
   if (which === 'sauce') {
     const keep = s.sauceStrokes.filter((st) => {
-      const reach = r + byId(st.id).width / 2;
+      const reach = r + (st.w || byId(st.id).width) / 2;
       for (let i = 0; i < st.points.length; i += 2) {
         if (Math.hypot(st.points[i] - p.x, st.points[i + 1] - p.y) < reach) return false;
       }
@@ -379,14 +405,14 @@ export function eatBottom(s) {
 
 // ---------------------------------------------------------------- drawing
 
-// A sauce stroke: a thick rounded line with a lighter shiny streak along it.
-export function makeSauceNode(id, points) {
-  const def = byId(id);
+// A sauce line: a thick rounded line with a lighter shiny streak along it.
+export function makeSauceNode(id, points, width) {
+  const def = byId(id), w = width || def.width;
   const pts = points.length === 2 ? [...points, points[0] + 0.5, points[1] + 0.5] : points; // a dot
   const g = new Konva.Group({ listening: false, globalCompositeOperation: 'source-atop' });
   const common = { points: pts, lineCap: 'round', lineJoin: 'round', tension: 0.35, listening: false };
-  g.add(new Konva.Line({ ...common, stroke: def.color, strokeWidth: def.width }));
-  g.add(new Konva.Line({ ...common, stroke: def.shine, strokeWidth: def.width * 0.25, opacity: 0.8, x: -def.width * 0.15, y: -def.width * 0.2 }));
+  g.add(new Konva.Line({ ...common, stroke: def.color, strokeWidth: w }));
+  g.add(new Konva.Line({ ...common, stroke: def.shine, strokeWidth: w * 0.25, opacity: 0.8, x: -w * 0.15, y: -w * 0.2 }));
   return g;
 }
 
@@ -515,7 +541,7 @@ export class IceCreamView {
         continue;
       }
       run = null;
-      if (d.sauce) { this.decoG.add(makeSauceNode(d.sauce.id, d.sauce.points)); continue; }
+      if (d.sauce) { this.decoG.add(makeSauceNode(d.sauce.id, d.sauce.points, d.sauce.w)); continue; }
       const it = d.item;
       const def = byId(it.id), img = getImage(def.image);
       const w = def.size * it.scale, h = (w * img.height) / img.width;
