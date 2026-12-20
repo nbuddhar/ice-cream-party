@@ -11,6 +11,7 @@ export const MAX_ITEMS = 80;
 export const SNAP_DIST = 70;  // a topping dropped this close to the edge is pulled onto the ice cream
 const REST_K = 0.55;          // how deeply scoops sink into each other (smaller = more squished together)
 const SCOOP_REACH = 260;      // scoops can't be placed further sideways than this from the middle
+export const SCOOP_SIZES = [0.72, 1, 1.3]; // small, medium, big (the ＋ / − bubbles step through these)
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -22,7 +23,7 @@ const newUid = () => `t${Date.now().toString(36)}${(uidCounter++).toString(36)}`
 export function newCreation() {
   return {
     base: 'cone',
-    scoops: [],              // [{ uid, id, x, y }] x,y = the point the scoop rests on; drawn bottom-first
+    scoops: [],              // [{ uid, id, x, y, scale }] x,y = the point the scoop rests on; scale = one of SCOOP_SIZES
     popsicle: { layers: [] }, // flavour ids, bottom to top, used when the base is the stick
     // Sauce, sprinkles and toppings are stacked in the order they were put on: each has
     // z (a counter), and whatever was added or moved last is drawn on top.
@@ -100,8 +101,10 @@ export function setBase(s, id) {
 // --- Scoops land where they are dropped and rest on whatever is under them:
 // the rim of the cone/cup, or one or two other scoops (treated as circles).
 
+const scoopScale = (sc) => sc.scale || 1;
+
 function scoopGeom(sc) {
-  const f = byId(sc.id), S = f.size;
+  const f = byId(sc.id), S = f.size * scoopScale(sc);
   return { S, r: f.scoopHit.r * S, lift: (f.seat.bottom - f.scoopHit.cy) * S };
 }
 
@@ -144,7 +147,7 @@ export function resettleScoops(s) {
 }
 
 export function addScoop(s, id, x) {
-  const sc = { uid: newUid(), id, x, y: 0 };
+  const sc = { uid: newUid(), id, x, y: 0, scale: 1 };
   settle(s, sc, s.scoops);
   s.scoops.push(sc);
   return sc.uid;
@@ -168,6 +171,73 @@ export function moveScoop(s, uid, x) {
   resnapItems(s);
 }
 
+// Make a scoop one size bigger (step +1) or smaller (step -1). Scoops on top of it move up or
+// down with it, and toppings, sprinkles and sauce stay on the scoop they were on.
+// Returns false if it is already the biggest / smallest.
+export function resizeScoop(s, uid, step) {
+  const sc = s.scoops.find((o) => o.uid === uid);
+  if (!sc) return false;
+  const i = SCOOP_SIZES.indexOf(scoopScale(sc));
+  const next = SCOOP_SIZES[(i < 0 ? 1 : i) + step];
+  if (next === undefined) return false;
+  carryDecorations(s, () => {
+    sc.scale = next;
+    resettleScoops(s);
+  });
+  resnapItems(s);
+  return true;
+}
+
+// Run change(), keeping every decoration at the same spot on the scoop it was sitting on.
+function carryDecorations(s, change) {
+  const circles = () => {
+    const m = new Map();
+    for (const sc of scoopLayout(s)) {
+      const h = sc.def.scoopHit;
+      m.set(sc.uid, { cx: sc.x + h.cx * sc.size, cy: sc.y + h.cy * sc.size, r: h.r * sc.size });
+    }
+    return m;
+  };
+  const before = circles();
+  // which scoop is a point on? the highest one wins (it is drawn in front)
+  const owner = (x, y) => {
+    let best = null;
+    for (const [uid, c] of before) {
+      if (Math.hypot(x - c.cx, y - c.cy) <= c.r && (!best || c.cy < best.c.cy)) best = { uid, c };
+    }
+    return best;
+  };
+  const pins = [];
+  const pin = (obj, kx, ky) => {
+    const o = owner(obj[kx], obj[ky]);
+    if (o) pins.push({ obj, kx, ky, uid: o.uid, u: (obj[kx] - o.c.cx) / o.c.r, v: (obj[ky] - o.c.cy) / o.c.r });
+  };
+  for (const it of s.items) pin(it, 'x', 'y');
+  for (const p of s.sprinkles) pin(p, 'x', 'y');
+  for (const st of s.sauceStrokes) for (let i = 0; i < st.points.length; i += 2) pin(st.points, i, i + 1);
+  change();
+  const after = circles();
+  for (const p of pins) {
+    const c = after.get(p.uid);
+    if (!c) continue;
+    p.obj[p.kx] = Math.round((c.cx + p.u * c.r) * 10) / 10;
+    p.obj[p.ky] = Math.round((c.cy + p.v * c.r) * 10) / 10;
+  }
+}
+
+// Centre and radius of one scoop's round part (local), for its edit bubbles.
+export function scoopCircle(s, uid) {
+  const sc = scoopLayout(s).find((o) => o.uid === uid);
+  if (!sc) return null;
+  const h = sc.def.scoopHit;
+  return { x: sc.x + h.cx * sc.size, y: sc.y + h.cy * sc.size, r: h.r * sc.size };
+}
+
+export const scoopSizeIndex = (s, uid) => {
+  const sc = s.scoops.find((o) => o.uid === uid);
+  return sc ? SCOOP_SIZES.indexOf(scoopScale(sc)) : -1;
+};
+
 export function removeScoop(s, uid) {
   s.scoops = s.scoops.filter((o) => o.uid !== uid);
   resettleScoops(s);
@@ -187,7 +257,9 @@ export function addLayer(s, id) {
 export function addItem(s, id, x, y) {
   const def = byId(id);
   const spin = def.upright ? 4 : 14;
-  s.items.push({ uid: newUid(), id, z: nextZ(s), x, y, scale: 1, rotation: Math.round(rand(-spin, spin)) });
+  const uid = newUid();
+  s.items.push({ uid, id, z: nextZ(s), x, y, scale: 1, rotation: Math.round(rand(-spin, spin)) });
+  return uid;
 }
 
 export function moveItem(s, uid, x, y) {
@@ -223,7 +295,7 @@ export function scoopLayout(s) {
   if (!holdsScoops(s)) return [];
   return [...s.scoops].sort((a, b) => b.y - a.y).map((sc) => {
     const f = byId(sc.id);
-    const size = f.size;
+    const size = f.size * scoopScale(sc);
     return { uid: sc.uid, id: sc.id, x: sc.x - size / 2, y: sc.y - f.seat.bottom * size, size, def: f };
   });
 }

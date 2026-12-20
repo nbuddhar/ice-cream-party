@@ -5,7 +5,10 @@
 // p and start are positions in design space (1600x900). `moved` becomes true once the finger
 // has travelled past a small distance, so a slightly wobbly tap still counts as a tap.
 
-const TAP_SLOP = 16; // design px
+// A tap may wobble this far and still count as a tap: at least 16 design px, and at least
+// 24 real screen pixels (small fingers wobble; on a small screen 16 design px is tiny).
+const TAP_SLOP = 16;
+const TAP_SLOP_SCREEN = 24;
 let activeId = null;
 
 export function toDesign(stage, e) {
@@ -23,11 +26,12 @@ export function trackPointer(stage, downEvt, { onMove, onEnd } = {}) {
   activeId = id;
   const start = toDesign(stage, downEvt);
   let moved = false;
+  const slop = Math.max(TAP_SLOP, TAP_SLOP_SCREEN / stage.scaleX());
 
   const move = (e) => {
     if (e.pointerId !== id) return;
     const p = toDesign(stage, e);
-    if (!moved && Math.hypot(p.x - start.x, p.y - start.y) > TAP_SLOP) moved = true;
+    if (!moved && Math.hypot(p.x - start.x, p.y - start.y) > slop) moved = true;
     if (onMove) onMove(p, start, moved);
   };
   const end = (e) => {

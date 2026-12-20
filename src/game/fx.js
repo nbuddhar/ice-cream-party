@@ -17,7 +17,9 @@ export function wiggle(node) {
 export function bounce(node, amount = 1.15) {
   if (node._bouncing) return;
   node._bouncing = true;
-  const sx = node.scaleX(), sy = node.scaleY();
+  // bounce back to the node's normal size, even if it is still popping in (fast taps)
+  const rest = node._rest;
+  const sx = rest ? rest.x : node.scaleX(), sy = rest ? rest.y : node.scaleY();
   tween({
     node, duration: 0.08, scaleX: sx * amount, scaleY: sy * amount,
     onFinish() {
@@ -28,6 +30,7 @@ export function bounce(node, amount = 1.15) {
 
 export function popIn(node) {
   const sx = node.scaleX(), sy = node.scaleY();
+  node._rest = { x: sx, y: sy };
   node.scale({ x: sx * 0.3, y: sy * 0.3 });
   tween({ node, duration: 0.45, scaleX: sx, scaleY: sy, easing: E.ElasticEaseOut });
 }

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef3fb"/></linearGradient>
+  </defs>
+  <path d="M30 46 Q100 30 170 46 Q178 100 168 156 Q100 172 32 156 Q22 100 30 46 Z" fill="#9fb8e6" opacity=".35" transform="translate(4 6)"/>
+  <path d="M30 46 Q100 30 170 46 Q178 100 168 156 Q100 172 32 156 Q22 100 30 46 Z" fill="url(#n)"/>
+  <path d="M30 46 Q100 30 170 46 Q178 100 168 156 Q100 172 32 156 Q22 100 30 46 Z" fill="none" stroke="#ff9ec7" stroke-width="8" stroke-dasharray="2 14" stroke-linecap="round"/>
+  <path d="M100 38 Q96 100 102 162" stroke="#d9e3f5" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M32 100 Q100 94 170 102" stroke="#d9e3f5" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M120 120 l6 12 l13 2 l-10 9 l3 13 l-12 -6 l-12 6 l3 -13 l-10 -9 l13 -2 z" fill="#ffc94d"/>
+  <ellipse cx="62" cy="64" rx="20" ry="9" fill="#fff" opacity=".9" transform="rotate(-12 62 64)"/>
+</svg>

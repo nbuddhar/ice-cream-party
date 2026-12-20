@@ -14,10 +14,11 @@ import { Customer } from '../game/customer.js';
 import { addGear } from './gear.js';
 import { view, minR, minSize, backgroundTiles } from '../layout.js';
 import { savePhoto } from '../storage.js';
-import { Eating } from '../game/eating.js';
+import { Eating, BITES } from '../game/eating.js';
 import {
   IceCreamView, newCreation, isEmpty, holdsScoops, setBase, addScoop, tapScoopX, moveScoop, removeScoop,
   addLayer, addItem, moveItem, removeItem, scaleItem, rotateItem, landingPoint, randomSpot,
+  resizeScoop, scoopCircle, scoopSizeIndex, SCOOP_SIZES,
   addSauceStroke, saucePointCount, eraseAt, addSprinkles, isOnIceCream, makeSauceNode, makeSprinkleNode,
   MAX_SCOOPS, MAX_ITEMS, MAX_SAUCE_POINTS, MAX_SPRINKLES,
 } from '../game/icecream.js';
@@ -78,7 +79,7 @@ export class Kitchen {
     this.state = newCreation();
     this.undo = new UndoStack();
     this.tool = null;     // the picked sauce or sprinkles while their tab is open
-    this.selected = null; // uid of the topping showing edit bubbles
+    this.selected = null; // uid of the topping or scoop showing edit bubbles
 
     this.ice = new IceCreamView(this.layer, L.ice);
     this.ice.onBaseDown = (node, evt) => {
@@ -135,6 +136,7 @@ export class Kitchen {
     const uid = mutate(this.state);
     this.refresh(anim, uid);
     if (this.phase === 'make') this.customer.watch(); // now and then: "Ooh!"
+    return uid;
   }
 
   refresh(anim, uid) {
@@ -191,13 +193,13 @@ export class Kitchen {
       if (this.state.scoops.length >= MAX_SCOOPS) { wiggle(this.ice.group); return false; }
       const x = spot ? spot.x : tapScoopX(this.state);
       play('plop');
-      this.commit((s) => addScoop(s, def.id, x), 'scoop');
+      this.select(this.commit((s) => addScoop(s, def.id, x), 'scoop'), true); // show its size bubbles
       return true;
     }
     if (this.state.items.length >= MAX_ITEMS) { wiggle(this.ice.group); return false; }
     const p = spot || randomSpot(this.state);
     play('pop');
-    this.commit((s) => addItem(s, def.id, p.x, p.y), 'item');
+    this.select(this.commit((s) => addItem(s, def.id, p.x, p.y), 'item'), true); // show its edit bubbles
     return true;
   }
 
@@ -364,8 +366,23 @@ export class Kitchen {
     squash(this.ice.group);
     this.crumbs(this.eating.biteSpot());
     this.customer.chew(this.eating.count % 2 === 1 && !this.eating.done);
+    this.customer.addMess(this.messColor(this.eating.count));
     this.layer.draw();
     if (this.eating.done) setTimeout(() => this.finishEating(), 800);
+  }
+
+  // Colour of what the customer is biting into: eating goes from the top down, and now and
+  // then it is the sauce.
+  messColor(n) {
+    const s = this.state;
+    const sauce = s.sauceStrokes.length ? byId(s.sauceStrokes[Math.floor(Math.random() * s.sauceStrokes.length)].id).color : null;
+    if (sauce && Math.random() < 0.3) return sauce;
+    const flavours = holdsScoops(s)
+      ? [...s.scoops].sort((a, b) => a.y - b.y).map((sc) => sc.id)
+      : [...s.popsicle.layers].reverse();
+    if (!flavours.length) return sauce || '#e9a65c';
+    const i = Math.min(flavours.length - 1, Math.floor(((n - 1) / BITES) * flavours.length));
+    return byId(flavours[i]).color;
   }
 
   crumbs(at) {
@@ -410,18 +427,89 @@ export class Kitchen {
     this.customer.thank();
     this.hearts(this.customer.mouth().x, this.customer.mouth().y - 120);
     play('sparkle');
+    // A messy face: a napkin appears to wipe it. The "again" / "someone else" buttons come
+    // once the face is clean, or after a while anyway.
     setTimeout(() => {
       if (this.phase !== 'done') return;
-      const again = this.makeButton({ x: L.serveX + 230, y: 430, r: 90 }, UI.again, () => this.opts.onAgain && this.opts.onAgain());
-      const people = this.makeButton({ x: L.serveX + 460, y: 430, r: 90 }, UI.people, () => this.opts.onPeople && this.opts.onPeople());
-      popIn(again); popIn(people);
-      this.layer.draw();
+      if (this.customer.isMessy) {
+        this.showNapkin();
+        this.endTimer = setTimeout(() => this.showEndButtons(), 7000);
+      } else this.showEndButtons();
     }, 1400);
+  }
+
+  showEndButtons() {
+    if (this.phase !== 'done' || this.endButtons) return;
+    clearTimeout(this.endTimer);
+    const again = this.makeButton({ x: L.serveX + 230, y: 430, r: 90 }, UI.again, () => this.opts.onAgain && this.opts.onAgain());
+    const people = this.makeButton({ x: L.serveX + 460, y: 430, r: 90 }, UI.people, () => this.opts.onPeople && this.opts.onPeople());
+    this.endButtons = [again, people];
+    popIn(again); popIn(people);
+    this.layer.draw();
+  }
+
+  // ------------------------------------------------------------ napkin
+
+  showNapkin() {
+    const size = 170;
+    const home = { x: L.serveX + 250, y: 760 };
+    const n = new Konva.Image({ image: getImage(UI.napkin), width: size, height: size, offsetX: size / 2, offsetY: size / 2, ...home, rotation: -8 });
+    this.napkin = n;
+    this.topLayer.add(n);
+    popIn(n);
+    play('pop');
+    this.napkinNudge = setInterval(() => bounce(n, 1.12), 2400); // "use me" until it is picked up
+    const tick = () => this.topLayer.batchDraw();
+    n.on('pointerdown', (e) => {
+      let last = null, wiggleDir = 1;
+      const ok = trackPointer(this.stage, e.evt, {
+        onMove: (p) => {
+          clearInterval(this.napkinNudge);
+          n.position({ x: p.x, y: p.y - 20 });
+          if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 35) {
+            last = p;
+            n.rotation(-8 + (wiggleDir *= -1) * 10); // scrubbing
+            if (this.customer.wipeAt(n.position(), 80)) {
+              play('squish', 140);
+              this.layer.batchDraw();
+              if (!this.customer.isMessy) this.faceClean();
+            }
+          }
+          tick();
+        },
+        onEnd: () => {
+          if (this.napkin !== n) return;
+          new Konva.Tween({ node: n, duration: 0.35, ...home, rotation: -8, easing: Konva.Easings.BackEaseOut, onUpdate: tick }).play();
+        },
+      });
+      if (ok) { clearInterval(this.napkinNudge); bounce(n, 1.1); }
+    });
+    tick();
+  }
+
+  // All smears are gone: a happy customer, and the napkin flies away.
+  faceClean() {
+    const n = this.napkin;
+    this.napkin = null;
+    clearInterval(this.napkinNudge);
+    play('sparkle');
+    this.customer.setFace('love', 1800);
+    bounce(this.customer.group, 1.06);
+    this.hearts(this.customer.mouth().x, this.customer.mouth().y - 120);
+    if (n) {
+      new Konva.Tween({
+        node: n, duration: 0.6, y: -200, rotation: 40, opacity: 0, easing: Konva.Easings.EaseIn,
+        onUpdate: () => this.topLayer.batchDraw(), onFinish: () => n.destroy(),
+      }).play();
+    }
+    setTimeout(() => this.showEndButtons(), 700);
   }
 
   destroy() {
     this.phase = 'gone';
     clearInterval(this.nudge);
+    clearInterval(this.napkinNudge);
+    clearTimeout(this.endTimer);
     stopVoice();
     this.stage.off('.kitchen');
     this.customer.destroy();
@@ -569,8 +657,10 @@ export class Kitchen {
 
   // ------------------------------------------------------------ topping edit bubbles
 
-  select(uid) {
-    play('pop');
+  // quiet: no sound (used right after placing something, which already made a sound)
+  select(uid, quiet = false) {
+    if (!uid || this.phase !== 'make') return;
+    if (!quiet) play('pop');
     this.selected = uid;
     this.showBubbles();
   }
@@ -582,31 +672,52 @@ export class Kitchen {
     this.topLayer.draw();
   }
 
+  // Edit bubbles around the selected topping (＋ − ↻ 🗑) or scoop (＋ − 🗑).
   showBubbles() {
     this.bubbles.destroyChildren();
-    const it = this.selected && this.state.items.find((o) => o.uid === this.selected);
-    if (!it) { this.selected = null; this.topLayer.draw(); return; }
-    const node = this.ice.decoG.findOne('#' + it.uid);
+    const uid = this.selected;
+    const it = uid && this.state.items.find((o) => o.uid === uid);
+    const sc = uid && !it && holdsScoops(this.state) && scoopCircle(this.state, uid);
+    if (!it && !sc) { this.selected = null; this.topLayer.draw(); return; }
     const k = this.ice.fitTarget().k;
-    const c = this.ice.toDesignAt({ x: it.x, y: it.y });
-    const rad = (node ? Math.max(node.width(), node.height()) / 2 : 50) * k + 16;
+    let c, rad, spots;
+    if (it) {
+      const node = this.ice.decoG.findOne('#' + it.uid);
+      c = this.ice.toDesignAt({ x: it.x, y: it.y });
+      rad = (node ? Math.max(node.width(), node.height()) / 2 : 50) * k + 16;
+      spots = [
+        { a: -45, icon: UI.plus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1.2)); } },
+        { a: -135, icon: UI.minus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1 / 1.2)); } },
+        { a: 45, icon: UI.rotate, act: () => { play('tap'); this.commit((s) => rotateItem(s, it.uid, 30)); } },
+        { a: 135, icon: UI.trash, act: () => { play('whoosh'); this.selected = null; this.commit((s) => removeItem(s, it.uid)); } },
+      ];
+    } else {
+      c = this.ice.toDesignAt({ x: sc.x, y: sc.y });
+      rad = sc.r * k + 16;
+      const size = scoopSizeIndex(this.state, uid);
+      const step = (dir) => {
+        if (!resizeScoop(JSON.parse(JSON.stringify(this.state)), uid, dir)) { wiggle(this.ice.group); play('boing'); return; }
+        play(dir > 0 ? 'plop' : 'pop');
+        this.commit((s) => { resizeScoop(s, uid, dir); });
+      };
+      spots = [
+        { a: -45, icon: UI.plus, act: () => step(1), dim: size >= SCOOP_SIZES.length - 1 },
+        { a: -135, icon: UI.minus, act: () => step(-1), dim: size <= 0 },
+        { a: 135, icon: UI.trash, act: () => { play('whoosh'); this.selected = null; this.commit((s) => removeScoop(s, uid)); } },
+      ];
+    }
     this.bubbles.add(new Konva.Circle({
       x: c.x, y: c.y, radius: rad, stroke: '#ffffff', strokeWidth: 7, dash: [16, 12], listening: false,
       shadowColor: '#a0406a', shadowOpacity: 0.3, shadowBlur: 8,
     }));
     const br = minR(50);
     const R = rad + br + 14;
-    const spots = [
-      { a: -45, icon: UI.plus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1.2)); } },
-      { a: -135, icon: UI.minus, act: () => { play('pop'); this.commit((s) => scaleItem(s, it.uid, 1 / 1.2)); } },
-      { a: 45, icon: UI.rotate, act: () => { play('tap'); this.commit((s) => rotateItem(s, it.uid, 30)); } },
-      { a: 135, icon: UI.trash, act: () => { play('whoosh'); this.selected = null; this.commit((s) => removeItem(s, it.uid)); } },
-    ];
     for (const sp of spots) {
       const rad2 = (sp.a * Math.PI) / 180;
       const x = Math.min(view.W - br, Math.max(br, c.x + Math.cos(rad2) * R));
       const y = Math.min(900 - br, Math.max(br, c.y + Math.sin(rad2) * R));
       const b = this.makeButton({ x, y, r: br }, sp.icon, sp.act, this.bubbles);
+      if (sp.dim) b.opacity(0.45); // already the biggest / smallest
       popIn(b);
     }
     this.topLayer.draw();
@@ -691,6 +802,7 @@ export class Kitchen {
         if (spot) {
           play('tap');
           this.commit((s) => moveItem(s, uid, spot.x, spot.y));
+          this.select(uid, true);
         } else {
           play('boing');
           fallAway(this.detach(node));
@@ -708,6 +820,7 @@ export class Kitchen {
       onMove: (p, start, moved) => {
         if (!moved) return;
         if (!grab) {
+          this.bubbles.destroyChildren(); // hidden while dragging, back after
           node.moveToTop();
           const l = this.ice.toLocal(start);
           grab = { dx: node.x() - l.x, dy: node.y() - l.y };
@@ -718,7 +831,7 @@ export class Kitchen {
       },
       onEnd: (p, start, moved, cancelled) => {
         this.setTrashHot(false);
-        if (!moved) { wiggle(node); return; }
+        if (!moved) { wiggle(node); if (this.selected !== uid) this.select(uid); return; }
         if (cancelled) { this.refresh(); return; }
         // scoop pictures are placed by their top-left corner; work with the centre instead
         const half = node.width() / 2;
@@ -732,6 +845,7 @@ export class Kitchen {
           const x = node.x();
           play('plop');
           this.commit((s) => { moveScoop(s, uid, x); return uid; }, 'scoop');
+          this.select(uid, true);
         } else {
           play('boing');
           fallAway(this.detach(node));

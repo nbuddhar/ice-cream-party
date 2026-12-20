@@ -48,16 +48,19 @@ export const UI = {
   people: 'assets/ui/people.svg',
   gear: 'assets/ui/gear.svg',
   play: 'assets/ui/play.svg',
+  napkin: 'assets/ui/napkin.svg',
   gallery: 'assets/ui/gallery.svg',
 };
 
 // The family. favorite = scoop flavour that makes them extra happy.
 // gender / pitch / rate shape the placeholder text-to-speech voice (real recordings replace it later):
 // the best voice of that gender found on the device is used, tuned by pitch and rate.
+// mouthY: where the mouth is in the character pictures (400 x 500 viewBox); default 285.
+// Used to put ice cream smears around the mouth while eating.
 export const CHARACTERS = [
   { id: 'mom',     favorite: 'strawberry', gender: 'f', voiceNo: 0, pitch: 1.08, rate: 0.98 },
   { id: 'dad',     favorite: 'chocolate',  gender: 'm', voiceNo: 0, pitch: 0.9,  rate: 0.96 },
-  { id: 'brother', favorite: 'mango',      gender: 'm', voiceNo: 1, pitch: 1.3,  rate: 1.08 },
+  { id: 'brother', favorite: 'mango',      gender: 'm', voiceNo: 1, pitch: 1.3,  rate: 1.08, mouthY: 299 },
   { id: 'sister',  favorite: 'blueberry',  gender: 'f', voiceNo: 1, pitch: 1.4,  rate: 1.06 },
   { id: 'grandma', favorite: 'vanilla',    gender: 'f', voiceNo: 2, pitch: 0.95, rate: 0.86 },
   { id: 'grandpa', favorite: 'mint',       gender: 'm', voiceNo: 2, pitch: 0.8,  rate: 0.84 },
