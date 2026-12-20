@@ -36,12 +36,15 @@ function iceFront(p, id) {
   const f = `url(#hr${id})`;
   // swept-up crown of hair with a side-swept fringe, and the braid over her shoulder
   const braid = [0, 1, 2, 3, 4, 5, 6].map((i) => {
-    const x = 270 + i * 8, y = 258 + i * 34, r = 34 - i * 2.4;
+    const x = 302 + i * 3, y = 292 + i * 30, r = 32 - i * 2.2;
     return `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .78}" fill="${f}" transform="rotate(${-28 + (i % 2) * 14} ${x} ${y})"/>
       <path d="M${x - r * .7} ${y - 6} Q${x} ${y + 8} ${x + r * .7} ${y - 6}" stroke="${darker(p.hair, .35)}" stroke-width="4" fill="none" opacity=".55"/>
       ${hl(`M${x - r * .4} ${y - r * .4} q${r * .3} -${r * .2} ${r * .6} 0`, 4, .6)}`;
   }).join('');
-  return `${braid}
+  // hair swept from the right temple, behind the ear, gathering into the top of the braid
+  const gather = `<path d="M286 120 C318 150 330 206 324 250 C320 280 312 296 300 306 C288 300 280 288 282 272 C292 240 294 196 278 150 Z" fill="${f}"/>
+    ${strands(darker(p.hair, .2), .35, ['M296 150 C312 190 314 236 302 276'], 4)}`;
+  return `${gather}${braid}
     <path d="M96 218 C80 120 132 30 214 34 C292 38 330 110 308 200 C302 172 292 152 278 140 C262 132 246 128 232 130 C200 120 168 124 146 136 C124 150 108 178 96 218 Z" fill="${f}"/>
     <path d="M286 146 C250 110 180 108 136 150 C120 166 112 190 110 214 C126 178 156 150 196 142 C230 136 262 140 286 146 Z" fill="${f}"/>
     <path d="M128 124 C162 70 246 62 292 112 C252 92 186 92 146 122 Z" fill="${lighter(p.hair, .4)}" opacity=".7"/>
